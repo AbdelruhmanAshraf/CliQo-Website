@@ -27,7 +27,7 @@ export default async function CheckoutPage() {
 
   const config = await getCheckoutConfig();
   return <><SiteNav /><main className="checkout-page st-checkout" >
-    <header><p className="st-kicker">{tr("استكمال الطلب")}</p><h1>{tr("وصلنا لآخر خطوة.")}</h1><p>{tr("راجع الإجمالي الحقيقي، ثم اكتب بيانات التوصيل.")}</p></header>
+    <header><p className="st-kicker">{tr("استكمال الطلب")}</p><h1>{tr("وصلنا لآخر خطوة.")}</h1><p>{config?.testMode ? (tr.locale === "ar" ? "راجع الإجمالي التجريبي واكتب بيانات وهمية للتجربة." : "Review the test total and enter dummy details.") : tr("راجع الإجمالي الحقيقي، ثم اكتب بيانات التوصيل.")}</p></header>
     {config ? <CheckoutForm carrierName={config.carrierName} suggestions={suggestions} testMode={config.testMode} /> :
       <section className="checkout-closed"><h2>{tr("استقبال الطلبات لسه ما اتفتحش.")}</h2><p>{tr("هنفتح الطلب بعد اعتماد المنتج والسعر والشحن وطريقة الدفع.")}</p><Link className="button button-primary" href="/products">{tr("شوف المنتجات")} <span>←</span></Link></section>}
   </main><MarketingFooter /></>;

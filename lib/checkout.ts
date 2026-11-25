@@ -1,6 +1,6 @@
 import "server-only";
 import { isPrintedLinkFace, matchesPrintedDestination } from "@/lib/smart-item-destination";
-import { hasTestCheckoutSession } from "@/lib/test-checkout-session";
+import { hasTestCheckoutSession, publicTestCheckoutEnabled } from "@/lib/test-checkout-session";
 import {getCopy} from "@/i18n/server";
 import {skuLabel} from "@/i18n/catalog";
 import { getDb } from "@/lib/db";
@@ -125,6 +125,9 @@ export async function getCheckoutQuote(items: CheckoutItem[]) {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const requestedBySku = new Map<string, number>();
   for (const item of items) requestedBySku.set(item.sku_id, (requestedBySku.get(item.sku_id) ?? 0) + item.quantity);
+  if (config.testMode && publicTestCheckoutEnabled() && [...requestedBySku.values()].some(quantity => quantity > 1)) {
+    throw new CheckoutError("منتج في السلة غير متاح بالكمية المطلوبة. راجع السلة.", 409);
+  }
   const lines = items.map((item) => {
     const sku = byId.get(item.sku_id);
     const customTier = sku?.options?.design === "T1" || sku?.options?.design === "T2";

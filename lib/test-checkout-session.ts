@@ -11,6 +11,10 @@ export function testCheckoutEnabled() {
     && (process.env.CLIQO_ORDER_ACCESS_SECRET?.length ?? 0) >= 32;
 }
 
+export function publicTestCheckoutEnabled() {
+  return testCheckoutEnabled() && process.env.CLIQO_PUBLIC_TEST_CHECKOUT === "true";
+}
+
 function signature(expiration: number) {
   return createHmac("sha256", process.env.CLIQO_ORDER_ACCESS_SECRET ?? "")
     .update(`cliqo-private-test-checkout:v1:${expiration}`).digest("base64url");
@@ -23,8 +27,9 @@ export function createTestCheckoutCookie() {
 }
 
 export async function hasTestCheckoutSession() {
-  const store = await cookies();
   if (!testCheckoutEnabled()) return false;
+  if (publicTestCheckoutEnabled()) return true;
+  const store = await cookies();
   const match = store.get(testCheckoutCookie)?.value.match(sessionPattern);
   if (!match) return false;
   const expiration = Number(match[1]);

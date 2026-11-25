@@ -7,6 +7,7 @@ import { CheckoutError, getCheckoutQuote, parseCheckoutItems } from "@/lib/check
 import { getLocale } from "next-intl/server";
 import {CardOrderError, createOrResumeCardOrder} from "@/lib/card-orders";
 import { createTestOrder } from "@/lib/test-checkout";
+import { publicTestCheckoutEnabled } from "@/lib/test-checkout-session";
 import {getPaymobConfig} from "@/lib/paymob";
 
 export const runtime = "nodejs";
@@ -41,6 +42,10 @@ export async function POST(request: NextRequest) {
     }
     const quote = await getCheckoutQuote(items);
     if (quote.testMode) {
+      const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? request.url).origin;
+      if (publicTestCheckoutEnabled() && request.headers.get("origin") !== origin) {
+        return new Response(null, { status: 403 });
+      }
       if (body.payment_method !== undefined) {
         return NextResponse.json({error: tr("طلب الاختبار لا يحتاج طريقة دفع.")},{status:400});
       }

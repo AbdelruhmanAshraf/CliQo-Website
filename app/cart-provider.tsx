@@ -22,6 +22,7 @@ type CartContextValue = {
   ready: boolean;
   count: number;
   subtotal: number;
+  maxQuantity: number;
   addItem: (line: NewLine) => void;
   setQuantity: (key: string, quantity: number) => void;
   removeItem: (key: string) => void;
@@ -52,21 +53,22 @@ export function validLines(value: unknown): CartLine[] {
   ));
 }
 
-export function CartProvider({ children, testMode = false }: { children: ReactNode; testMode?: boolean }) {
-  const storageKey = testMode ? "cliqo-test-cart-v1" : STORAGE_KEY;
+export function CartProvider({ children, testMode = false, publicTestMode = false }: { children: ReactNode; testMode?: boolean; publicTestMode?: boolean }) {
+  const storageKey = publicTestMode ? "cliqo-public-test-cart-v1" : testMode ? "cliqo-test-cart-v1" : STORAGE_KEY;
+  const maxQuantity = publicTestMode ? 1 : 20;
   const [items, setItems] = useState<CartLine[]>([]);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(storageKey);
-      if (stored) setItems(validLines(JSON.parse(stored)));
+      if (stored) setItems(validLines(JSON.parse(stored)).filter(item => item.quantity <= maxQuantity));
     } catch {
       setItems([]);
     } finally {
       setReady(true);
     }
-  }, [storageKey]);
+  }, [storageKey, maxQuantity]);
 
   useEffect(() => {
     if (ready) {
@@ -84,15 +86,16 @@ export function CartProvider({ children, testMode = false }: { children: ReactNo
     const key = line.skuId + (design ? ":" + encodeURIComponent(JSON.stringify({ businessName: design.businessName, destinationUrl: design.destinationUrl })) : "");
     setItems((current) => {
       const existing = current.find((item) => item.key === key);
-      if (existing) return current.map((item) => item.key === key ? { ...item, customDesign: line.customDesign, quantity: Math.min(20, item.quantity + 1) } : item);
+      if (maxQuantity === 1 && current.some(item => item.skuId === line.skuId)) return current;
+      if (existing) return current.map((item) => item.key === key ? { ...item, customDesign: line.customDesign, quantity: Math.min(maxQuantity, item.quantity + 1) } : item);
       return [...current, { ...line, key, quantity: 1 }];
     });
-  }, []);
+  }, [maxQuantity]);
 
   const setQuantity = useCallback((key: string, quantity: number) => {
     if (!Number.isInteger(quantity) || quantity < 1) return;
-    setItems((current) => current.map((item) => item.key === key ? { ...item, quantity: Math.min(20, quantity) } : item));
-  }, []);
+    setItems((current) => current.map((item) => item.key === key ? { ...item, quantity: Math.min(maxQuantity, quantity) } : item));
+  }, [maxQuantity]);
 
   const removeItem = useCallback((key: string) => setItems((current) => current.filter((item) => item.key !== key)), []);
   const clearCart = useCallback(() => {
@@ -103,12 +106,13 @@ export function CartProvider({ children, testMode = false }: { children: ReactNo
     items,
     ready,
     count: items.reduce((total, item) => total + item.quantity, 0),
+    maxQuantity,
     subtotal: items.reduce((total, item) => total + item.unitPriceEgp * item.quantity, 0),
     addItem,
     setQuantity,
     removeItem,
     clearCart,
-  }), [items, ready, addItem, setQuantity, removeItem, clearCart]);
+  }), [items, ready, maxQuantity, addItem, setQuantity, removeItem, clearCart]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

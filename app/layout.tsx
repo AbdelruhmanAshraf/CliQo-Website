@@ -4,7 +4,7 @@ import {NextIntlClientProvider} from 'next-intl';
 import {getLocale} from 'next-intl/server';
 import {StandaloneLanguageSwitcher} from './language-switcher';
 import {CartProvider} from './cart-provider';
-import { hasTestCheckoutSession } from '@/lib/test-checkout-session';
+import { hasTestCheckoutSession, publicTestCheckoutEnabled } from '@/lib/test-checkout-session';
 import './brand-tokens.css';
 import './globals.css';
 import './product-merchandising.css';
@@ -37,11 +37,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({children}: Readonly<{children: React.ReactNode}>) {
   const [locale, testMode] = await Promise.all([getLocale(), hasTestCheckoutSession()]);
+  const publicTestMode = publicTestCheckoutEnabled();
   return <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'} data-scroll-behavior="smooth" className={`${forma.variable} ${avantGarde.variable}`}>
-    <body><NextIntlClientProvider><CartProvider key={testMode ? 'test' : 'live'} testMode={testMode}>
+    <body><NextIntlClientProvider><CartProvider key={publicTestMode ? 'public-test' : testMode ? 'test' : 'live'} testMode={testMode} publicTestMode={publicTestMode}>
       {testMode && <aside className="cliqo-test-banner" aria-label={locale === 'ar' ? 'وضع الاختبار' : 'Test mode'}>
-        <span>{locale === 'ar' ? 'متجر الاختبار الخاص · الأسعار رمزية ومفيش تحصيل أو شحن فعلي.' : 'Private test store · sample prices, no charges or actual shipping.'}</span>
-        <form action="/cliqo-control/orders/test-store" method="post"><input type="hidden" name="mode" value="exit" /><button type="submit">{locale === 'ar' ? 'اخرج من الاختبار' : 'Exit test store'}</button></form>
+        <span>{publicTestMode
+          ? (locale === 'ar' ? 'اختبار عام للطلبات · استخدم بيانات وهمية. مفيش دفع أو شحن فعلي.' : 'Public checkout test · Use dummy details. No payment or delivery.')
+          : (locale === 'ar' ? 'متجر الاختبار الخاص · الأسعار رمزية ومفيش تحصيل أو شحن فعلي.' : 'Private test store · sample prices, no charges or actual shipping.')}</span>
+        {!publicTestMode && <form action="/cliqo-control/orders/test-store" method="post"><input type="hidden" name="mode" value="exit" /><button type="submit">{locale === 'ar' ? 'اخرج من الاختبار' : 'Exit test store'}</button></form>}
       </aside>}
       <StandaloneLanguageSwitcher/>{children}
     </CartProvider></NextIntlClientProvider></body>
