@@ -4,6 +4,7 @@ import { testCheckoutEnabled } from "@/lib/test-checkout-session";
 import {getDb} from "@/lib/db";
 import { AdminShell } from "../admin-shell";
 import { OrdersWorkspace } from "./orders-workspace";
+import { TestStoreInvite } from "./test-store-invite";
 import type { OrderRow, OrderStatus, LineStatus } from "../data";
 
 export async function generateMetadata() {
@@ -104,6 +105,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
     </div>
     <form action="/cliqo-control/orders/test-store" method="post">
       <button className="save-note" type="submit">{tr("افتح المتجر للتجربة")}</button>
-  </form>
+    </form>
+    <TestStoreInvite ar={tr.locale === "ar"} />
   </section>}<OrdersWorkspace key={archived ? "archive" : "board"} orders={rows} canEdit={canEdit} archived={archived} canArchive={canArchive} canDelete={staff.role === "owner"} designerNumber={canEdit && /^[1-9][0-9]{7,14}$/.test(designerNumber) ? designerNumber : null} initialQuery={q} currentPage={current} totalPages={pages} totalMatches={total} /></AdminShell>;
 }

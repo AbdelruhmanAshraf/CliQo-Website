@@ -115,3 +115,6 @@
 
 body:has(.ops-layout) > .cliqo-test-banner { display: none; }
 .ops-main > .test-store-control { margin: 16px clamp(16px, 3vw, 36px) 0; }
+
+.test-store-invite { display: grid; gap: 8px; min-width: 0; }
+.test-store-invite input { width: 100%; min-width: 0; }
