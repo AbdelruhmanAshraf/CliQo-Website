@@ -11,12 +11,12 @@ const failures = [], checks = [];
 const context = await browser.newContext({viewport: {width: 1440, height: 1000}});
 const page = await context.newPage();page.setDefaultTimeout(20000);page.setDefaultNavigationTimeout(60000);
 page.on('pageerror', (error) => failures.push(error.message));
-async function visit(path) {await page.goto(base + path, {waitUntil: 'domcontentloaded'}); await page.locator('h1').first().waitFor();if(path==='/products/stand')await page.locator('.store-design-list button').first().waitFor();}
+async function visit(path) {await page.goto(base + path, {waitUntil: 'load'}); await page.locator('h1').first().waitFor();if(path==='/products/stand')await page.locator('.shop-design-grid button').first().waitFor();}
 async function switchTo(locale) {
   if (await page.locator('html').getAttribute('lang') === locale) return;
   await page.getByRole('button', {name: locale === 'en' ? 'Switch to English' : 'التبديل للعربية'}).first().click();
   await page.waitForFunction((lang) => document.documentElement.lang === lang, locale);
-  if (currentPath === '/products/stand') await page.locator('.store-design-list button').first().waitFor();
+  if (currentPath === '/products/stand') await page.locator('.shop-design-grid button').first().waitFor();
   assert.equal(new URL(page.url()).pathname, new URL(base + currentPath).pathname);
 }
 async function untranslated() {
@@ -39,7 +39,7 @@ try {
   const cookie = (await context.cookies()).find((cookie) => cookie.name === 'cliqo-locale');
   assert.equal(cookie.value, 'en'); assert.ok(cookie.expires * 1000 - Date.now() > 360 * 86400000);
   await page.reload(); assert.equal(await page.locator('html').getAttribute('dir'), 'ltr');
-  assert.equal(await page.locator('.campaign-family-card').count(), 3);
+  assert.equal(await page.locator('.shop-category').count(), 3);
   for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({width, height: width < 750 ? 844 : 1000});
     for (const locale of ['en', 'ar']) {
@@ -70,7 +70,7 @@ try {
   }
   checks.push('Unreleased wallet and keychain pages remain hidden');
   currentPath = '/products/stand'; await visit(currentPath);
-  await page.locator('.store-design-list button').filter({hasText:'Facebook'}).click();
+  await page.locator('.shop-design-grid button').filter({hasText:'Facebook'}).click();
   await page.locator('input[name="tier"]').nth(1).check();
   await page.locator('input[name="businessName"]').fill('اختبار CliQo');
   await page.locator('input[name="destinationUrl"]').fill('https://example.com/test');

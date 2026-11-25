@@ -14,6 +14,7 @@ import './storefront.css';
 import './brand-unification.css';
 import './home-campaign.css';
 import './catalog-updates.css';
+import './store-shell.css';
 
 const forma = localFont({src: '../Fonts/forma-djr-arabic-deck-medium.otf', variable: '--font-arabic', display: 'swap', weight: '500'});
 const avantGarde = localFont({src: '../Fonts/itc-avant-garde-gothic-pro-bold.otf', variable: '--font-latin', display: 'swap', weight: '700'});

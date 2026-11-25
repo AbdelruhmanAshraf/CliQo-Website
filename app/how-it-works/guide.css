@@ -1,0 +1,35 @@
+.cliqo-guide { width: min(calc(100% - 28px), 1200px); margin-inline: auto; padding-block: 14px 40px; }
+.guide-hero { overflow: hidden; border-radius: var(--radius-shell); background: var(--cliqo-charcoal); color: var(--color-on-primary); }
+.guide-hero .guide-image { aspect-ratio: 1.65; }
+.guide-image { position: relative; overflow: hidden; background: var(--color-surface-muted); }
+.guide-image img { object-fit: cover; }
+.guide-hero-copy { padding: clamp(18px, 4vw, 52px); }
+.guide-hero h1 { margin: 0; font-size: clamp(32px, 6vw, 58px); line-height: 1.2; }
+.guide-hero p, .guide-section p { margin: 9px 0 0; max-width: 57ch; line-height: 1.65; }
+.guide-action, .guide-links a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.guide-action { margin-block-start: 14px; padding: 8px 15px; border-radius: var(--radius-control); background: var(--button-accent-bg); color: var(--button-accent-fg); }
+.guide-section { margin-block-start: 32px; }
+.guide-section h2 { margin: 0 0 12px; font-size: clamp(23px, 3vw, 37px); line-height: 1.25; }
+.guide-section h3 { margin: 0; font-size: clamp(16px, 2vw, 23px); }
+.guide-section p { color: var(--color-text-muted); font-size: 14px; }
+.guide-paths { display: grid; gap: 10px; }
+.guide-paths article { display: grid; grid-template-columns: minmax(85px, 31%) minmax(0, 1fr); overflow: hidden; border: 1px solid var(--color-border-subtle); border-radius: 14px; scroll-margin-top: 86px; }
+.guide-paths article:target { border-color: var(--color-brand-accent); }
+.guide-paths article > div:last-child { padding: 12px; }
+.guide-paths p { margin-block-start: 4px; }
+.guide-feature { display: grid; align-items: center; gap: 15px; }
+.guide-feature .guide-image { aspect-ratio: 2; border-radius: var(--radius-card); }
+.guide-feature h2 { margin: 0; }
+.guide-links { display: flex; flex-wrap: wrap; gap: 0 15px; margin-block-start: 4px; }
+.guide-links a { text-decoration: underline; text-underline-offset: 4px; }
+@media (min-width: 761px) {
+  .cliqo-guide { padding-block: 24px 70px; }
+  .guide-hero, .guide-feature { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+  .guide-hero .guide-image { order: 1; height: 100%; min-height: 340px; }
+  .guide-section { margin-block-start: 55px; }
+  .guide-paths { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .guide-paths article { display: block; }
+  .guide-paths .guide-image { aspect-ratio: 1.7; }
+  .guide-paths article > div:last-child { padding: 16px; }
+  .guide-feature { gap: clamp(20px, 5vw, 64px); }
+}

@@ -4,7 +4,9 @@ import { LuArrowUpRight, LuX } from 'react-icons/lu';
 import { getCopy } from '@/i18n/server';
 import { getCatalogProducts, type CatalogProduct } from '@/lib/catalog';
 import { designsForProduct, type CatalogDesign } from '@/lib/catalog-designs';
-import { getSaleSkus, type SaleSku } from '@/lib/sale-skus';
+import { getSaleSkus } from '@/lib/sale-skus';
+import { hasTestCheckoutSession } from '@/lib/test-checkout-session';
+import { CatalogCard } from './catalog-card';
 import { SiteNav } from '../site-nav';
 import { MarketingFooter } from '../marketing-footer';
 import { CatalogFilters } from './catalog-filters';
@@ -51,64 +53,10 @@ function expandProducts(products: CatalogProduct[], ar: boolean): DesignCard[] {
   });
 }
 
-function CatalogCard({ card, skus, ar }: { card: DesignCard; skus: SaleSku[]; ar: boolean }) {
-  const t = (arabic: string, english: string) => ar ? arabic : english;
-  const { product, designs } = card;
-  const design = designs[0];
-  const family = ar ? product.name : product.nameEn;
-  const designName = ar ? design?.nameAr : design?.nameEn;
-  const title = design?.face === 'default' || designName === family
-    ? family
-    : designName?.startsWith('كارت') || designName?.endsWith('Card')
-    ? designName
-    : [family, designName].filter(Boolean).join(' · ');
-  const image = design?.images[0]?.src ?? product.images[0];
-  const minimumPrice = skus.reduce<number | undefined>((price, sku) => {
-    const ready = !sku.options.design || sku.options.design === 'T0';
-    const validDesign = !design || !sku.options.face || (design.face === 'default'
-      ? sku.options.face === 'default'
-      : designs.some(item => sku.options.face === item.face
-        && (!sku.options.variant || sku.options.variant === item.variant)));
-    return ready && validDesign ? Math.min(price ?? sku.priceEgp, sku.priceEgp) : price;
-  }, undefined);
-  const format = (amount: number) => `${new Intl.NumberFormat(ar ? 'ar-EG' : 'en-EG').format(amount)} ${t('ج.م', 'EGP')}`;
-  const href = `/products/${product.slug}${design ? `?design=${encodeURIComponent(design.id)}` : ''}`;
-  const saleEnded = Boolean(product.saleEndsAt && Date.parse(product.saleEndsAt) <= Date.now());
-  const badge = ar ? product.badge : product.badgeEn || product.badge;
-
-  return (
-    <Link className={`shop-card shop-card--${product.slug}`} href={href}>
-      <div className="shop-card-photo">
-        {image ? (
-          <Image src={image} alt="" fill sizes="(max-width: 700px) 48vw, (max-width: 1020px) 32vw, 25vw" unoptimized={image.startsWith('http')} />
-        ) : <span>CliQo</span>}
-        {badge && <span className="shop-card-badge">{badge}</span>}
-      </div>
-      <div className="shop-card-body">
-        <h2>{title}</h2>
-        {designs.length > 1 && <span className="shop-card-finishes">{designs.length} {t('نسخ', 'finishes')}</span>}
-        <div className="shop-card-bottom">
-          <span>
-            {minimumPrice !== undefined ? (
-              <>
-                {product.compareAtMinor && product.compareAtMinor > minimumPrice * 100
-                  ? <del>{format(product.compareAtMinor / 100)}</del>
-                  : null}
-                <strong>{format(minimumPrice)}</strong>
-              </>
-            ) : saleEnded ? t('انتهت فترة الإتاحة', 'Sale window ended') : t('قيد الاعتماد', 'Approval pending')}
-          </span>
-          <LuArrowUpRight aria-hidden="true" />
-        </div>
-      </div>
-    </Link>
-  );
-}
-
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function ProductsPage({ searchParams }: { searchParams: SearchParams }) {
-  const [{ locale }, products, params] = await Promise.all([getCopy(), getCatalogProducts(), searchParams]);
+  const [{ locale }, products, params, testMode] = await Promise.all([getCopy(), getCatalogProducts(), searchParams, hasTestCheckoutSession()]);
   const ar = locale === 'ar';
   const t = (arabic: string, english: string) => ar ? arabic : english;
   const cards = expandProducts(products, ar);
@@ -190,7 +138,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
         )}
         {filtered.length ? (
           <div className="shop-card-grid">
-            {filtered.map(card => <CatalogCard key={`${card.product.slug}-${card.facet.face}`} card={card} skus={saleSkus.get(card.product.familyKey) ?? []} ar={ar} />)}
+            {filtered.map(card => <CatalogCard key={`${card.product.slug}-${card.facet.face}`} product={card.product} designs={card.designs} skus={saleSkus.get(card.product.familyKey) ?? []} ar={ar} testMode={testMode} />)}
           </div>
         ) : (
           <section className="shop-catalog-empty">

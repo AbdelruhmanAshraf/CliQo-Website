@@ -1,12 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import {getTranslations} from 'next-intl/server';
-
-const banners = [
-  {id: 'reviews', href: '/products/stand', art: '/products/mockups/stands/google-white.webp'},
-  {id: 'links', href: '/products/card', art: '/products/mockups/cards/main-black.webp'},
-  {id: 'custom', href: '/products/stand#stand-options', art: '/products/mockups/zip-source/counter-wide-all-in-one-zip-v1.webp'},
-] as const;
+import banners from '@/lib/campaign-assets.json';
 
 export async function CampaignPosters() {
   const t = await getTranslations('Campaign');

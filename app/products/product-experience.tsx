@@ -3,13 +3,14 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent, type TouchEvent } from 'react';
-import { LuChevronLeft, LuChevronRight, LuLink2, LuScanLine, LuSmartphone } from 'react-icons/lu';
+import { LuChevronLeft, LuChevronRight, LuCreditCard, LuLink2, LuShare2, LuStar } from 'react-icons/lu';
 import type { CatalogProduct } from '@/lib/catalog';
 import type { CatalogDesign } from '@/lib/catalog-designs';
 import type { ProductArtwork } from '@/lib/product-artwork';
 import type { SaleSku } from '@/lib/sale-skus';
 import { CartAddButton } from '../cart-add-button';
 import type { CustomDesign } from '../cart-provider';
+import { setupPaths } from '../store-setup';
 
 const specNames: Record<string, [string, string]> = {
   material: ['الخامة', 'Material'],
@@ -30,15 +31,51 @@ const destinations: Record<string, { name: string; details: [string, string] }> 
 type Props = {
   product: CatalogProduct;
   designs: CatalogDesign[];
-  skus: SaleSku[];
+  skus: Pick<SaleSku, 'id' | 'displayName' | 'options' | 'priceEgp'>[];
   locale: string;
+  testMode?: boolean;
   initialDesign?: string;
 };
 
 type Setup = 'T0' | 'T1' | 'T2';
+const familyUse: Record<string, [string, string]> = {
+  stand: ['حطّه على الكاونتر أو عند الاستقبال، في المكان اللي عميلك بيقف فيه.', 'Put it on the counter or at reception, right where your customers stop.'],
+  coaster: ['حطّه جنب كوب الضيف عشان الرابط يبقى قدامه وهو قاعد.', 'Set it next to your guest’s drink so the link is right there at the table.'],
+  card: ['خليه في محفظتك وطلّعه وقت المقابلة أو عند الكاونتر.', 'Keep it in your wallet and pull it out at a meeting or at the counter.'],
+};
 
+const productPitch: Record<string, { headline: [string, string]; description: [string, string] }> = {
+  review: {
+    headline: ['سهّل على عميلك يشارك تجربته', 'Make it easier to share a review'],
+    description: ['لمسة NFC أو مسحة QR تفتح صفحة تقييمات نشاطك على Google على طول.', 'An NFC tap or QR scan takes customers straight to your business’s Google review page.'],
+  },
+  'all-in-one': {
+    headline: ['روابطك كلها في مكان واحد', 'Share all your links from one place'],
+    description: ['شارك حساباتك وطرق التواصل من صفحة واحدة، وعدّل روابطها من لوحة كليكو وقت ما تحتاج.', 'Share your profiles and contact links from a single page, then update them in your CliQo dashboard whenever you need to.'],
+  },
+  instagram: {
+    headline: ['خلّي زيارة العميل بداية متابعة', 'Turn an in-person visit into a follow'],
+    description: ['افتح حساب نشاطك على Instagram بلمسة أو مسحة عشان عميلك يشوف شغلك ويتابعك.', 'Open your Instagram profile with a tap or scan so customers can see your work and follow along.'],
+  },
+  facebook: {
+    headline: ['خلّي صفحتك على Facebook في المتناول', 'Put your Facebook page within reach'],
+    description: ['بلمسة أو مسحة، عميلك يوصل لصفحة نشاطك ويبقى عنده مكان يرجع له ويشوف جديدك.', 'A tap or scan opens your business page, giving customers a place to come back to and see what’s new.'],
+  },
+  tiktok: {
+    headline: ['وصّل عميلك لفيديوهاتك على TikTok', 'Bring customers to your TikTok videos'],
+    description: ['بلمسة أو مسحة، حساب نشاطك يفتح على موبايل العميل ويقدر يتفرّج ويتابعك.', 'A tap or scan opens your TikTok profile so customers can watch and follow from their phone.'],
+  },
+  instapay: {
+    headline: ['خلّي بيانات التحويل في متناول عميلك', 'Make your transfer details easy to find'],
+    description: ['اعرض بيانات InstaPay الخاصة بنشاطك بلمسة أو مسحة. العميل بيكمّل التحويل من وسيلة الدفع بتاعته.', 'Show your business’s InstaPay details with a tap or scan. Customers complete the transfer using their payment method.'],
+  },
+  vodafone: {
+    headline: ['خلّي رقم Vodafone Cash سهل الوصول', 'Make your Vodafone Cash number easy to find'],
+    description: ['عميلك يفتح بيانات محفظة نشاطك بلمسة أو مسحة، ويكمّل التحويل من وسيلة الدفع بتاعته.', 'Customers open your business wallet details with a tap or scan, then complete the transfer using their payment method.'],
+  },
+};
 
-export function ProductExperience({ product, designs, skus, locale, initialDesign }: Props) {
+export function ProductExperience({ product, designs, skus, locale, testMode, initialDesign }: Props) {
   const ar = locale === 'ar';
   const t = (arabic: string, english: string) => ar ? arabic : english;
   const requested = designs.find(design => design.id === initialDesign);
@@ -49,6 +86,7 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
   const [genericVariant, setGenericVariant] = useState(skus.find(sku => sku.options.face === 'default')?.options.variant ?? designs[0]?.variant ?? 'Standard');
   const [now, setNow] = useState<number | null>(null);
   const [custom, setCustom] = useState<CustomDesign | null>(null);
+  const previousInitialDesign = useRef(initialDesign);
   const touchStart = useRef<{x: number; y: number} | null>(null);
 
   useEffect(() => {
@@ -58,6 +96,18 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
     const timer = window.setInterval(update, 60000);
     return () => window.clearInterval(timer);
   }, [product.saleEndsAt]);
+
+  useEffect(() => {
+    if (initialDesign === previousInitialDesign.current) return;
+    previousInitialDesign.current = initialDesign;
+    const nextDesign = designs.find(design => design.id === initialDesign);
+    const nextId = nextDesign?.id ?? designs[0]?.id;
+    if (nextId === selected) return;
+    setCategory(nextDesign?.categoryAr ?? '');
+    setSelected(nextId);
+    setPhoto(0);
+    setCustom(null);
+  }, [designs, initialDesign, selected]);
 
   const active = designs.find(design => design.id === selected) ?? designs[0];
   const genericDesign = active?.face === 'default';
@@ -71,6 +121,7 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
   const images: ProductArtwork[] = active?.images.length
     ? active.images
     : product.images.map((src, index) => ({ src, label: `${index + 1}`, side: null, kind: 'mockup' }));
+  const specs = (ar ? active?.specsAr : active?.specsEn) ?? (ar ? product.specs : product.specsEn);
   const index = Math.min(photo, Math.max(0, images.length - 1));
   const image = images[index];
   const categories = new Map(designs.map(design => [design.categoryAr, ar ? design.categoryAr : design.categoryEn]));
@@ -94,20 +145,25 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
   const destinationDetails = linkPage
     ? t('بتفتح صفحة روابط تقدر تغيّر أزرارها ومحتواها من لوحة العميل.', 'Opens a link page you can edit from your dashboard.')
     : destination ? t(...destination.details) : undefined;
-  const description = (ar ? active?.descriptionAr : active?.descriptionEn) || destinationDetails || (ar ? product.description : product.descriptionEn);
+  const placement = familyUse[product.slug];
+  const pitch = active && placement ? productPitch[active.face] : undefined;
+  const description = (ar ? active?.descriptionAr : active?.descriptionEn)?.trim()
+    || (pitch ? t(...pitch.description) : ar ? product.description : product.descriptionEn);
   const saleStatus = saleSku
     ? t('متاح للطلب', 'Available to order')
     : saleEnded
       ? t('انتهت فترة الإتاحة', 'Sale window ended')
-      : skus.length
-        ? t('الاختيار ده مش متاح للطلب', 'This option is unavailable')
-        : t('قيد اعتماد العينة والسعر', 'Sample and price approval pending');
+      : t('غير متاح للطلب حاليًا', 'Currently unavailable');
+  const comparePrice = !testMode && product.compareAtMinor && saleSku && product.compareAtMinor > saleSku.priceEgp * 100
+    ? product.compareAtMinor / 100 : null;
+  const discount = saleSku && comparePrice ? Math.floor((1 - saleSku.priceEgp / comparePrice) * 100 + 1e-9) : 0;
+  const paymentDestination = ['instapay', 'vodafone'].includes(active?.face ?? '');
+  const DestinationIcon = linkPage ? LuLink2 : paymentDestination ? LuCreditCard : active?.face === 'review' ? LuStar : LuShare2;
 
-  const setupOptions: { value: Setup; label: string; hint: string }[] = [
-    { value: 'T0', label: t('قالب جاهز', 'Ready template'), hint: t('تبرمجه بنفسك', 'Program it yourself') },
-    { value: 'T1', label: t('تصميمك الجاهز', 'Your own artwork'), hint: t('كليكو تبرمجه لك', 'CliQo programs it') },
-    { value: 'T2', label: t('تصميم من كليكو', 'Design by CliQo'), hint: t('كليكو تصممه وتبرمجه', 'CliQo designs and programs it') },
-  ];
+  const setupOptions = (['T0', 'T1', 'T2'] as const).map((value, index) => ({
+    value,
+    label: setupPaths[index].title[ar ? 0 : 1],
+  }));
 
   function selectDesign(design: CatalogDesign) {
     setSelected(design.id);
@@ -170,8 +226,10 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
             onTouchEnd={swipePhoto}
           >
             {image ? (
-              <Image key={image.src} src={image.src} alt={`${title} — ${caption}`} fill fetchPriority={index === 0 ? 'high' : undefined}
-                sizes="(max-width: 850px) 100vw, 48vw" unoptimized={image.src.startsWith('http')} />
+              <div key={image.src} className="shop-product-slide">
+                <Image src={image.src} alt={`${title} — ${caption}`} fill fetchPriority={index === 0 ? 'high' : undefined}
+                  loading={index === 0 ? undefined : 'eager'} sizes="(max-width: 850px) 100vw, 48vw" unoptimized={image.src.startsWith('http')} />
+              </div>
             ) : <span>{t('الصورة قيد التجهيز', 'Image pending')}</span>}
             {images.length > 1 && (
               <>
@@ -204,19 +262,18 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
 
         <div className="store-product-info shop-product-info">
           <h1>{title}</h1>
-          {description && <p className="shop-product-description">{description}</p>}
-          <div className="shop-product-status" aria-live="polite">
-            <span>{saleStatus}</span>
-            <span dir="ltr">{product.hasNfcQr ? 'NFC + QR' : t('منتج مادي', 'Physical product')}</span>
-            {product.badge && <span>{ar ? product.badge : product.badgeEn || product.badge}</span>}
-          </div>
-
+          {description && (
+            <div className="shop-product-description">
+              {pitch && <strong>{t(...pitch.headline)}</strong>}
+              <p>{description}</p>
+              {placement && <p>{t(...placement)}</p>}
+            </div>
+          )}
           {saleSku && (
-            <div className="shop-product-price">
+            <div className="shop-product-price" aria-live="polite">
               <strong>{formatPrice(saleSku.priceEgp)}</strong>
-              {product.compareAtMinor && product.compareAtMinor > saleSku.priceEgp * 100
-                ? <del>{formatPrice(product.compareAtMinor / 100)}</del>
-                : null}
+              {comparePrice && <del>{formatPrice(comparePrice)}</del>}
+              {discount > 0 && <span>{t(`خصم ${discount}٪`, `${discount}% off`)}</span>}
             </div>
           )}
           {remaining !== null && remaining > 0 && skus.length > 0 && (
@@ -245,7 +302,7 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
                   return (
                     <button type="button" key={design.group} aria-pressed={active?.group === design.group}
                       onClick={() => { if (active?.group !== design.group) selectDesign(design); }}>
-                      {thumb && <span><Image src={thumb} alt="" fill sizes="44px" unoptimized={thumb.startsWith('http')} /></span>}
+                      {thumb && <span><Image src={thumb} alt="" fill sizes="(max-width: 570px) 40vw, 160px" unoptimized={thumb.startsWith('http')} /></span>}
                       {ar ? design.nameAr : design.nameEn}
                     </button>
                   );
@@ -254,9 +311,10 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
               {finishes.length > 1 && (
                 <div className="shop-design-finish">
                   <strong>{t('النسخة', 'Finish')}</strong>
-                  <div className="shop-design-types">
+                  <div className="shop-design-grid shop-finish-grid">
                     {finishes.map(finish => (
                       <button type="button" key={finish.id} aria-pressed={active?.id === finish.id} onClick={() => selectDesign(finish)}>
+                        {finish.images[0] && <span><Image src={finish.images[0].src} alt="" fill sizes="96px" unoptimized={finish.images[0].src.startsWith('http')} /></span>}
                         {ar ? finish.colorAr ?? finish.variant : finish.colorEn ?? finish.variant}
                       </button>
                     ))}
@@ -273,40 +331,18 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
             </section>
           )}
 
-          {destinationDetails && (
-            <section className="shop-destination" aria-labelledby="shop-destination-title">
-              <div className="shop-destination-copy">
-                <LuSmartphone aria-hidden="true" />
-                <div>
-                  <h2 id="shop-destination-title">{t('إيه اللي هيفتح على الموبايل؟', 'What opens on your phone?')}</h2>
-                  <p>{destinationDetails}</p>
-                  {destination && ['instapay', 'vodafone'].includes(active?.face ?? '') &&
-                    <p>{t('الدفع بيتم على وسيلة التاجر.', 'Payment takes place through the merchant’s payment method.')}</p>}
-                </div>
-              </div>
-              {linkPage ? (
-                <div className="shop-link-preview">
-                  <strong>{t('اسم نشاطك هنا', 'Your business name')}</strong>
-                  <span><LuLink2 aria-hidden="true" /> Instagram</span>
-                  <span><LuLink2 aria-hidden="true" /> WhatsApp</span>
-                  <small>{t('معاينة لصفحة روابط', 'Link page preview')}</small>
-                </div>
-              ) : <span className="shop-destination-name"><LuScanLine aria-hidden="true" /> <bdi>{destination?.name}</bdi></span>}
-            </section>
-          )}
-
-          <section className="shop-product-block" aria-labelledby="shop-setup-title">
-            <h2 id="shop-setup-title">{product.hasNfcQr ? t('طريقة التجهيز', 'Setup option') : t('النسخة أو المقاس', 'Variant or size')}</h2>
-            {product.hasNfcQr ? <div className="shop-setup-grid">
-              {setupOptions.map(({ value, label, hint }) => (
+          {product.hasNfcQr && <section className="shop-product-block" aria-labelledby="shop-setup-title">
+            <h2 id="shop-setup-title">{t('طريقة التجهيز', 'Setup option')}</h2>
+            <div className="shop-setup-grid">
+              {setupOptions.map(({ value, label }) => (
                 <label key={value}>
                   <input type="radio" name="tier" checked={tier === value} onChange={() => { setTier(value); setCustom(null); }} />
-                  <span><strong>{label}</strong><small>{hint}</small></span>
+                  <span><strong>{label}</strong></span>
                 </label>
               ))}
-            </div> : null}
+            </div>
             {tier === 'T0' ? (
-              <p className="shop-setup-details">{product.hasNfcQr ? t('بعد الاستلام، فعّل القطعة بالكود واضبط الوجهة واكتب رابطها على NFC من الدليل. QR المطبوع جاهز.', 'After delivery, claim your item, set the destination and follow the guide to write its link to NFC. The printed QR is ready.') : t('النسخة المحددة جاهزة ضمن خيارات المنتج.', 'The selected product variant is ready.')}</p>
+              <p className="shop-setup-details">{t('بعد الاستلام، فعّل القطعة واضبط رابطها باتباع الدليل.', 'After delivery, follow the guide to activate your item and set its destination.')}</p>
             ) : (
               <form key={`${selected}-${tier}`} className="store-custom-form" onSubmit={previewCustom} onChange={() => setCustom(null)}>
                 <label>{t('اسم النشاط', 'Business name')}<input name="businessName" required maxLength={100} /></label>
@@ -321,7 +357,7 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
                 {custom && <small role="status">{t('التفاصيل جاهزة للطلب.', 'Your details are ready for the order.')} {custom.businessName}</small>}
               </form>
             )}
-          </section>
+          </section>}
 
           <div className="store-buy-box shop-buy-box">
             {saleSku && (tier === 'T0' || custom) ? (
@@ -330,14 +366,22 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
                 optionValues={active ? { face: product.hasNfcQr ? active.face : 'default', variant: selectedVariant ?? active.variant, design: tier } : { design: tier }}
                 customDesign={tier !== 'T0' && custom ? custom : undefined} />
             ) : (
-              <>
-                <button type="button" disabled>{saleSku ? t('أكّد تفاصيل التصميم الأول', 'Confirm design details first') : saleStatus}</button>
-                {active && <a href="#choose-design">{t('راجع التصميمات', 'Review designs')}</a>}
-              </>
+              <p role="status">{saleSku ? t('أكّد تفاصيل التصميم الأول', 'Confirm design details first') : saleStatus}</p>
             )}
           </div>
         </div>
       </section>
+
+      {destinationDetails && (
+        <section className="shop-destination" aria-labelledby="shop-destination-title">
+          <span className="shop-destination-icon"><DestinationIcon aria-hidden="true" /></span>
+          <div>
+            <h2 id="shop-destination-title">{linkPage ? t('صفحة روابطك', 'Your link page') : destination?.name}</h2>
+            <p>{destinationDetails}</p>
+            {paymentDestination && <p>{t('التحويل بيتم من خلال وسيلة الدفع الخاصة بالتاجر.', 'Customers transfer using the merchant’s payment method.')}</p>}
+          </div>
+        </section>
+      )}
 
       <section className="shop-product-details" aria-label={t('تفاصيل المنتج والتفعيل', 'Product and activation details')}>
         <details>
@@ -350,13 +394,12 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
                 <div><dt>{t('النسخة', 'Finish')}</dt><dd>{(ar ? active.colorAr : active.colorEn) || active.variant}</dd></div>
               </>
             )}
-            {Object.entries((ar ? active?.specsAr : active?.specsEn) ?? (ar ? product.specs : product.specsEn)).map(([key, value]) => (
+            {Object.entries(specs).map(([key, value]) => (
               <div key={key}><dt>{specNames[key]?.[ar ? 0 : 1] ?? key}</dt><dd>{value}</dd></div>
             ))}
           </dl>
-          <p>{t('مواصفات الخامة والطباعة النهائية تعتمد بعد فحص عينة الإنتاج.', 'Final material and print details are confirmed after sample review.')}</p>
         </details>
-        <details>
+        {product.hasNfcQr && <details>
           <summary>{t('بعد ما تستلم قطعتك', 'After you receive your item')}</summary>
           <ol>
             <li>{t('كل قطعة لها QR ورابط CliQo فريد.', 'Every item has a unique QR and CliQo link.')}</li>
@@ -365,11 +408,8 @@ export function ProductExperience({ product, designs, skus, locale, initialDesig
             <li>{linkPage ? t('عدّل صفحة الروابط وراجع الفتحات والنقرات من لوحة العميل.', 'Edit your link page and view opens and clicks in your dashboard.') : t('تقدر تغيّر وجهة القطعة من لوحة العميل.', 'Change the item destination from your dashboard.')}</li>
           </ol>
           <Link href="/guides">{t('دليل التفعيل والبرمجة', 'Activation and programming guide')} ←</Link>
-        </details>
+        </details>}
       </section>
-      <p className="store-product-footnote">
-        {t('الموكابس استرشادية. أكواد QR في الصور للمعاينة. كل قطعة لها كودها الخاص.', 'Mockups are illustrative. Pictured QR graphics are for preview. Each item has its own code.')}
-      </p>
     </>
   );
 }
