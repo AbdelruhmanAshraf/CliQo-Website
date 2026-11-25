@@ -6,7 +6,7 @@ import { TestCheckoutInviteForm } from "./invite-form";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
-  referrer: "no-referrer",
+  referrer: "same-origin",
 };
 
 export default async function TestCheckoutPage({ searchParams }: { searchParams: Promise<{ invalid?: string }> }) {
