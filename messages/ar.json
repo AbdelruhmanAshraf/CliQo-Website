@@ -1,5 +1,10 @@
 {
   "ui": {
+    "adminMenuLabel": "قائمة الإدارة",
+    "adminInventoryAvailable": "قطع متاحة",
+    "adminInventoryAvailableHelp": "المخزون الفعلي ناقص المحجوز",
+    "adminInventoryQuickActions": "إجراءات المخزون السريعة",
+    "adminInventoryStockHelp": "المتاح = المخزون الفعلي − المحجوز. حفظ طلبية تصنيع أو استلام كمية يدويًا يزيد المخزون الفعلي فورًا. اعتماد السعر والعينة والتجهيز شرط منفصل لظهور الصنف للبيع.",
     "customerAnalyticsCountMethod": "كل مرة الرابط بيتفتح بتتحسب، حتى لو من نفس الزائر. فتحات QR وNFC بتتجمع لنفس الرابط. السجل متاح لمدة ١٣ شهر.",
     "customerDashboard01": "حسابي",
     "customerDashboard02": "تحكّم في قطعك وصفحاتك، وتابع أداء روابطك من مكان واحد.",
