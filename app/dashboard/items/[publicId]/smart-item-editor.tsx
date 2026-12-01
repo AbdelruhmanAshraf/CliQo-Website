@@ -14,15 +14,16 @@ type Item = {
 };
 
 export function SmartItemEditor({
-  item, configured, payment, supportsPage, requiresPage = false, pages, analytics,
+  item, configured, payment, googleReview, supportsPage, requiresPage = false, pages, analytics,
 }: {
-  item: Item; configured: boolean; payment: boolean; supportsPage: boolean; requiresPage?: boolean;
+  item: Item; configured: boolean; googleReview?: boolean; payment: boolean; supportsPage: boolean; requiresPage?: boolean;
   pages: PageChoice[]; analytics: { opens: number; clicks: number };
 }) {
   const tr = useCopy();
 
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [reviewGuide, setReviewGuide] = useState(false);
   const [message, setMessage] = useState("");
   const [mode, setMode] = useState(item.landingPageId ? "page" : "single");
   const [state, setState] = useState(item.state);
@@ -50,9 +51,24 @@ export function SmartItemEditor({
     }
 
     startTransition(async () => {
+      let resolved = destinationUrl;
+      if (googleReview && !/(?:\/writereview(?:[/?]|$)|\/writeareview(?:[/?]|$)|\/review(?:[/?]|$)|[!?&]12e1|^https:\/\/g\.page\/r\/)/i.test(destinationUrl)) {
+        try {
+          const response = await fetch("/api/google-review-link", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: destinationUrl }),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.reviewUrl) throw new Error();
+          resolved = result.reviewUrl;
+        } catch {
+          setReviewGuide(true);
+          setMessage(tr.locale === "ar" ? "مقدرناش نحدد رابط التقييم من رابط Maps. اتبع الخطوات الموضحة." : "We couldn’t get a review link from Maps. Follow the illustrated steps.");
+          return;
+        }
+      }
       const { error } = await createClient().from("smart_items").update({
         internal_name: internalName,
-        destination_url: payment || requiresPage || (supportsPage && mode === "page") ? null : destinationUrl,
+        destination_url: payment || requiresPage || (supportsPage && mode === "page") ? null : resolved,
         payment_identifier: payment ? paymentIdentifier : null,
         recipient_label: payment ? recipientLabel : null,
         landing_page_id: supportsPage && (requiresPage || mode === "page") ? pageId : null,
@@ -93,8 +109,19 @@ export function SmartItemEditor({
           </select></label>
           {!pages.length && <p className="customer-item-help">{tr("لسه معندكش صفحات.")} <Link href="/dashboard/pages/new">{tr("أنشئ صفحة هبوط")}</Link>.</p>}
           {pages.length > 0 && <p className="customer-item-help">{tr("تقدر تربط نفس صفحة الهبوط بأكثر من قطعة أو تختار صفحة مختلفة لكل قطعة.")}</p>}
-        </> : <label>{tr("الرابط الذي تفتحه القطعة")}<input name="destinationUrl" type="url" dir="ltr" required defaultValue={item.destinationUrl ?? ""} placeholder="https://example.com" /></label>}
+        </> : <label>{tr("الرابط الذي تفتحه القطعة")}<input name="destinationUrl" type="url" dir="ltr" required defaultValue={item.destinationUrl ?? ""} placeholder={googleReview ? "https://maps.app.goo.gl/…" : "https://example.com"} />
+          {googleReview && <small>{tr.locale === "ar" ? "روابط Maps التي تحتوي على معرّف المكان تتحول تلقائيًا. لو ما اشتغلتش، الصق رابط التقييم المباشر." : "Maps links with a Place ID convert automatically. If yours does not, paste the direct review link."}</small>}
+        </label>}
       </>}
+      {googleReview && <details open={reviewGuide || undefined}>
+        <summary>{tr.locale === "ar" ? "إزاي تجيب رابط التقييم؟" : "How to get your review link"}</summary>
+        <ol className="review-link-steps">
+          {(tr.locale === "ar" ? ["افتح ملف نشاطك على Google من الكمبيوتر", "اضغط قراءة المراجعات ثم الحصول على المزيد من المراجعات", "اضغط مشاركة، انسخ رابط التقييم والصقه هنا"] : ["Open your Google Business Profile on a computer", "Choose Read reviews, then Get more reviews", "Choose Share, copy the review link, and paste it here"]).map((step, i) => <li key={step}>
+            <img width="160" height="78" alt="" src={`/guides/google-review-step-${i+1}.svg`} /><span>{step}</span>
+          </li>)}
+        </ol>
+        <a href="https://support.google.com/business/answer/16816815" target="_blank" rel="noreferrer">{tr.locale === "ar" ? "دليل Google" : "Google’s guide"}</a>
+      </details>}
       <button type="submit" className="save-note" disabled={pending}>{pending ? tr("جاري الحفظ…") : tr("احفظ التعديلات")}</button>
       {message && <p className="customer-item-message" role="status">{tr(message)}</p>}
       </fieldset>

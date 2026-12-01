@@ -150,7 +150,7 @@ export async function prepareManualHandoff(publicId: string, input: {
     await client.query("commit");
     revalidatePath("/admin/items");
     revalidatePath(`/admin/items/${publicId}`);
-    return { ok: true as const, message: "تم تجهيز القطعة للتسليم. اطبع كود التفعيل المكوّن من ٦ أرقام على بطاقة وضعها داخل العبوة؛ لا تحفره على القطعة ولا تضعه في QR أو NFC.", reference, activationCode: issued.code };
+    return { ok: true as const, message: "تم تجهيز القطعة للتسليم. اكتب كود التفعيل يدويًا على ظهر كارت الشكر؛ لا تضعه في QR أو NFC.", reference, activationCode: issued.code };
   } catch {
     await client.query("rollback").catch(() => undefined);
     return { ok: false as const, message: "تعذر تجهيز القطعة. راجع الرابط والبيانات والمخزون." };
@@ -201,7 +201,7 @@ export async function issueReplacementActivationCode(publicId: string) {
       const existingCode = activationCodeForPrint(item.public_id, Number(token.print_nonce));
       if (token.token_hash === activationHash(existingCode) && !token.consumed_at) {
         await client.query("commit");
-        return { ok: true as const, message: tr("ده نفس كود التفعيل الموجود على البطاقة داخل العبوة."), activationCode: existingCode };
+        return { ok: true as const, message: tr("ده كود التفعيل المخصص للقطعة. اكتبه على كارت الشكر."), activationCode: existingCode };
       }
     }
     const issued = await issueActivationCode(client, item.public_id);

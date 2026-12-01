@@ -1,11 +1,10 @@
 import "server-only";
 import { isPrintedLinkFace, matchesPrintedDestination } from "@/lib/smart-item-destination";
-import { hasTestCheckoutSession, publicTestCheckoutEnabled } from "@/lib/test-checkout-session";
+import { hasTestCheckoutSession } from "@/lib/test-checkout-session";
 import {getCopy} from "@/i18n/server";
 import {skuLabel} from "@/i18n/catalog";
 import { getDb } from "@/lib/db";
 import {emailTransportFingerprint} from "@/lib/email";
-import {getPaymobConfig, paymobConfigFingerprint, paymobSandboxTestingAllowed} from "@/lib/paymob";
 
 export type CheckoutItem = { sku_id: string; quantity: number; business_name?: string; destination_url?: string; design_brief?: string };
 type SaleSku = {
@@ -53,8 +52,6 @@ export function parseCheckoutItems(value: unknown): CheckoutItem[] {
 export async function getCheckoutConfig() {
   if (!process.env.CLIQO_DATABASE_URL) return null;
   const emailFingerprint = emailTransportFingerprint();
-  const paymobConfig = getPaymobConfig();
-  const paymobFingerprint = paymobConfig ? paymobConfigFingerprint(paymobConfig) : null;
   try {
     const { rows } = await getDb().query<{
       sales_enabled: boolean; cod_enabled: boolean; card_enabled: boolean;
@@ -67,7 +64,7 @@ export async function getCheckoutConfig() {
       "transactional_email_fingerprint from app_private.checkout_config where id=true");
     const config = rows[0];
     if (await hasTestCheckoutSession()) {
-      if (!config || config.sales_enabled || config.cod_enabled || config.card_enabled) return null;
+      if (!config) return null;
       return {
         testMode: true, carrierName: "", shippingMinor: 0, codEnabled: false, cardEnabled: false,
         cardMode: null, paymentMethods: {cod: false, card: false},
@@ -75,34 +72,18 @@ export async function getCheckoutConfig() {
     }
     const emailReady = Boolean(emailFingerprint && config?.transactional_email_ready
       && config.transactional_email_fingerprint === emailFingerprint);
-    const codEnabled = Boolean(config?.cod_enabled && config.carrier_integration_ready);
-    const sandboxMode = Boolean(paymobConfig && paymobSandboxTestingAllowed(paymobConfig));
-    const cardEnabled = Boolean(config?.card_enabled && config.card_gateway_ready
-      && config.card_gateway_name === "Paymob" && paymobFingerprint
-      && config.card_gateway_fingerprint === paymobFingerprint && paymobConfig
-      && (paymobConfig.mode === "live" || paymobSandboxTestingAllowed(paymobConfig)));
-    if (sandboxMode && cardEnabled) {
-      return {
-        testMode: false,
-        carrierName: config?.carrier_name ?? "Paymob Sandbox",
-        shippingMinor: config?.shipping_minor ?? 0,
-        codEnabled: false,
-        cardEnabled: true,
-        cardMode: "test" as const,
-        paymentMethods: {cod: false, card: true},
-      };
-    }
-    if (!config?.sales_enabled || !config.carrier_integration_ready || !config.carrier_name
-        || config.shipping_minor === null || !config.policies_approved || !config.support_channel_ready
-        || !emailReady || (!codEnabled && !cardEnabled)) return null;
+    const codEnabled = Boolean(config?.cod_enabled);
+    if (!config?.sales_enabled || !config.carrier_name
+        || config.shipping_minor === null
+        || !emailReady || !codEnabled) return null;
     return {
       testMode: false,
       carrierName: config.carrier_name,
       shippingMinor: config.shipping_minor,
       codEnabled,
-      cardEnabled,
-      cardMode: cardEnabled ? paymobConfig?.mode ?? null : null,
-      paymentMethods: {cod: codEnabled, card: cardEnabled},
+      cardEnabled: false,
+      cardMode: null,
+      paymentMethods: {cod: codEnabled, card: false},
     };
   } catch {
     return null;
@@ -125,9 +106,7 @@ export async function getCheckoutQuote(items: CheckoutItem[]) {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const requestedBySku = new Map<string, number>();
   for (const item of items) requestedBySku.set(item.sku_id, (requestedBySku.get(item.sku_id) ?? 0) + item.quantity);
-  if (config.testMode && publicTestCheckoutEnabled() && [...requestedBySku.values()].some(quantity => quantity > 1)) {
-    throw new CheckoutError("منتج في السلة غير متاح بالكمية المطلوبة. راجع السلة.", 409);
-  }
+
   const lines = items.map((item) => {
     const sku = byId.get(item.sku_id);
     const customTier = sku?.options?.design === "T1" || sku?.options?.design === "T2";

@@ -112,3 +112,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.account-login #login-email { font-size: 16px; }
+.account-login #login-code { font-size: 25px; }

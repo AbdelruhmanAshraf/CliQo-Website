@@ -113,3 +113,18 @@ html[lang=en] .cq-banner-body{font-size:13px}
   .st-dashboard-top > div:first-child { grid-column: 1 / -1; }
   .st-dashboard-top > a { justify-self: start; }
 }
+
+.account-login > section { width: min(100%, 390px); }
+.account-login > section h1 { font-size: clamp(23px, 4vw, 32px); }
+.account-login > section .utility-copy { margin-block: 8px; }
+@media(max-width: 750px) {
+  .st-site-nav .st-nav-account { display: inline-flex; min-height: 42px; padding-inline: 7px; font-size: 10px; }
+  .st-site-nav .st-nav-brand img { width: clamp(70px, 24vw, 115px); }
+}
+@media(max-width: 360px) {
+  .st-site-nav { gap: 4px; padding-inline: 3%; }
+  .st-site-nav .st-nav-brand img { width: 60px; }
+  .st-site-nav .st-nav-account { max-width: 78px; white-space: normal; line-height: 1.1; text-align: center; font-size: 9px; padding-inline: 4px; }
+  .st-site-nav .st-nav-actions { gap: 2px; }
+  .st-site-nav .language-switcher { min-width: 48px; padding-inline: 5px; }
+}

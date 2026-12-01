@@ -32,7 +32,7 @@ export function ManualHandoffForm({ publicId, face, canHandoff }: { publicId: st
   if (activationCode) return <section className="stock-receipt-form" aria-label={tr("تسليم القطعة")}>
     <h2>{tr("تم تجهيز القطعة للتسليم")}</h2>
     <p>{tr("مرجع التسليم")}: <strong dir="ltr">{reference}</strong></p>
-    <p>{tr("اطبع كود التفعيل المكوّن من ٦ أرقام على بطاقة وضعها داخل العبوة. لا تحفره على القطعة ولا تضعه في QR أو NFC.")}</p>
+    <p>{tr("اكتب كود التفعيل يدويًا على ظهر كارت الشكر. لا تضعه في QR أو NFC.")}</p>
     <code dir="ltr">{activationCode}</code>
     <button type="button" className="save-note" onClick={async () => {
       try { await navigator.clipboard.writeText(activationCode); setMessage(tr("تم نسخ كود التفعيل.")); }

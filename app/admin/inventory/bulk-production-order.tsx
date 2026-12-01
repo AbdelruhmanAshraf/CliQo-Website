@@ -21,7 +21,6 @@ export function BulkProductionOrder({ skus }: { skus: ProductionSku[] }) {
   const [pending, startTransition] = useTransition();
   const [notice, setNotice] = useState("");
   const [pendingBatchId, setPendingBatchId] = useState<string | null>(null);
-  const [latestBatch, setLatestBatch] = useState<{ id: string; count: number } | null>(null);
   const families = useMemo(() => [...new Set(skus.map((sku) => sku.category))], [skus]);
   const filtered = skus.filter((sku) => (family === "all" || sku.category === family)
     && (!query.trim() || (sku.name + " " + sku.sku_code + " " + Object.values(sku.options).join(" ")).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
@@ -41,15 +40,16 @@ export function BulkProductionOrder({ skus }: { skus: ProductionSku[] }) {
       const result = await prepareBulkPrintBatch(batchId, lines);
       setNotice(result.message);
       if (result.ok && result.batchId) {
-        setLatestBatch({ id: result.batchId, count: result.quantity ?? total });
         setPendingBatchId(null);
+        setQuantities({});
+        window.location.assign("/cliqo-control/items/qr-batch?batch=" + result.batchId);
         router.refresh();
       }
     });
   }
 
   return <section className="bulk-production-panel" aria-labelledby="bulk-production-title">
-    <header><div><p className="ops-eyebrow">{pick("طلب تصنيع", "Production order")}</p><h2 id="bulk-production-title">{pick("جهّز طلبية متعددة الأصناف", "Build a mixed SKU order")}</h2><p>{pick("حدد كمية كل تصميم. ستحصل على ZIP مرتب حسب الفئة ثم SKU ثم كل قطعة. الطلبية لا تزيد المخزون قبل استلام المصنع.", "Set a quantity for each design. Download a ZIP organized by category, SKU and unit. Stock increases only after receipt.")}</p></div><strong>{total}<small> / 50</small></strong></header>
+    <header><div><p className="ops-eyebrow">{pick("طلب تصنيع", "Production order")}</p><h2 id="bulk-production-title">{pick("جهّز طلبية متعددة الأصناف", "Build a mixed SKU order")}</h2><p>{pick("حدد كمية كل تصميم. عند الحفظ تدخل القطع المخزون فورًا، وينزل ZIP مرتب حسب المنتج والتصميم والقطعة.", "Set a quantity for each design. Saving adds every unit to inventory immediately and downloads files grouped by product, variant and unit.")}</p></div><strong>{total}<small> / 50</small></strong></header>
     {!skus.length ? <p className="bulk-production-empty">{pick("لا توجد أصناف لها قالب طباعة جاهز.", "No SKUs have an active print template.")}</p> : <form onSubmit={submit}>
       <div className="bulk-production-toolbar">
         <nav aria-label={pick("فئات الطلبية", "Production categories")}>
@@ -61,18 +61,18 @@ export function BulkProductionOrder({ skus }: { skus: ProductionSku[] }) {
       <div className="bulk-production-list">
         {filtered.map((sku) => <label key={sku.id} className="bulk-production-row">
           <Image src={sku.image} alt="" width={50} height={44} unoptimized />
-          <span><strong>{sku.name}</strong><small dir="ltr">{sku.sku_code} · {Object.values(sku.options).join(" · ")}</small>{!sku.hasTemplate && <small className="bulk-production-template-warning">{pick("قالب الطباعة غير مربوط · ZIP يحتوي QR فقط", "No print template · ZIP contains QR only")}</small>}</span>
+          <span><strong>{sku.name}</strong><small dir="ltr">{sku.sku_code} · {Object.values(sku.options).join(" · ")}</small>{!sku.hasTemplate && <small className="bulk-production-template-warning">{pick("اربط قالب الطباعة قبل إنشاء طلبية للصنف", "Link a print template before ordering this SKU")}</small>}</span>
           <span className="bulk-production-unit">{pick("قطعة", "units")}</span>
-          <input aria-label={pick("كمية", "Quantity") + " " + sku.name} type="number" min={0} max={50} inputMode="numeric" value={quantities[sku.id] ?? 0} onChange={(event) => {
+          <input aria-label={pick("كمية", "Quantity") + " " + sku.name} type="number" min={0} max={50} inputMode="numeric" disabled={!sku.hasTemplate} value={quantities[sku.id] ?? 0} onChange={(event) => {
             const value = Math.max(0, Math.min(50, Number(event.target.value || 0)));
             setQuantities((current) => ({ ...current, [sku.id]: value }));
           }} />
         </label>)}
         {!filtered.length && <p className="bulk-production-empty">{pick("مفيش صنف مطابق للبحث.", "No SKUs match your search.")}</p>}
       </div>
-      <footer><span>{pick("سيُحفظ QR لكل قطعة، ولن يظهر كود التفعيل في ملف المصنع.", "Each unit gets a unique QR. Private activation codes stay out of the factory ZIP.")}</span><button type="submit" disabled={pending || total < 1 || total > 50}>{pending ? pick("جاري تجهيز الطلبية…", "Preparing order…") : pick("احفظ الطلبية ونزّل ZIP", "Save order and download ZIP")}</button></footer>
+      <footer><span>{pick("لكل قطعة ID وQR وكود تفعيل خاص. اكتبه على كارت الشكر وقت التغليف.", "Each unit has an ID, QR and private code to write on its thank-you card.")}</span><button type="submit" disabled={pending || total < 1 || total > 50}>{pending ? pick("جاري تجهيز الطلبية…", "Preparing order…") : pick("احفظ الطلبية ونزّل ZIP", "Save order and download ZIP")}</button></footer>
       {notice && <p className="bulk-production-notice" role="status">{notice}</p>}
-      {latestBatch && <a className="bulk-production-download" href={"/admin/items/qr-batch?batch=" + latestBatch.id} download>{pick("نزّل ZIP الطلبية", "Download production ZIP")} · {latestBatch.count} {pick("قطعة", "units")} ↓</a>}
+
     </form>}
   </section>;
 }

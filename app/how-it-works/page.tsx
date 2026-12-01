@@ -48,11 +48,11 @@ export default async function HowItWorksPage() {
         </section>
         <section className="guide-section guide-feature" aria-labelledby="guide-claim">
           <div className="guide-image">
-            <Image src={storefrontImage('guide-activate')} alt={t('تصوّر لفتح العبوة وبطاقة التفعيل', 'Illustration of opening the box and finding the activation insert')} fill sizes="(max-width: 760px) 95vw, 550px" />
+            <Image src={storefrontImage('guide-activate')} alt={t('تصوّر لكود التفعيل المرفق مع القطعة', 'Illustration of the activation code included with the item')} fill sizes="(max-width: 760px) 95vw, 550px" />
           </div>
           <div>
             <h2 id="guide-claim">{t('٢. فعّل قطعتك بعد الاستلام', '2. Activate your item after delivery')}</h2>
-            <p>{t('سجّل دخولك وادخل كود التفعيل الخاص المكوّن من ٦ أرقام، الموجود داخل العبوة. للقالب الجاهز، اختار وجهتك واستخدم الدليل لبرمجة NFC.', 'Sign in and enter the private six-digit activation code inside the box. For a ready template, choose a destination and follow the guide to program NFC.')}</p>
+            <p>{t('سجّل دخولك وأدخل كود التفعيل الخاص المكوّن من ٦ أرقام الموجود على ظهر كارت الشكر. للقالب الجاهز، اختار وجهتك واستخدم الدليل لبرمجة NFC.', 'Sign in and enter the private six-digit activation code on the back of the thank-you card. For a ready template, choose a destination and follow the guide to program NFC.')}</p>
             <div className="guide-links">
               <Link href="/activate">{t('فعّل قطعة', 'Activate an item')} <Forward aria-hidden="true" /></Link>
               <Link href="/guides">{t('دليل برمجة NFC', 'NFC programming guide')}</Link>

@@ -2,9 +2,9 @@ import { getCopy } from '@/i18n/server';
 import { requireStaff } from "@/lib/admin";
 import { testCheckoutEnabled } from "@/lib/test-checkout-session";
 import {getDb} from "@/lib/db";
+import { publicStorageUrl } from "@/lib/supabase/public-storage-url";
 import { AdminShell } from "../admin-shell";
 import { OrdersWorkspace } from "./orders-workspace";
-import { TestStoreInvite } from "./test-store-invite";
 import type { OrderRow, OrderStatus, LineStatus } from "../data";
 
 export async function generateMetadata() {
@@ -66,7 +66,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
     if (filesError) throw new Error("تعذر تحميل ملفات التصميم.");
     const signedFiles = await Promise.all((files ?? []).map(async (file) => {
       const { data: signed } = await supabase.storage.from("order-designs").createSignedUrl(file.storage_path, 300);
-      return { ...file, url: signed?.signedUrl };
+      return { ...file, url: publicStorageUrl(signed?.signedUrl) ?? undefined };
     }));
     for (const file of signedFiles) {
       if (!file.order_line_id || !file.url) continue;
@@ -85,7 +85,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
         id: line.id, name: line.product_name_snapshot,
         option: Object.values(line.options_snapshot ?? {}).join(" · ") || "—",
         qty: line.quantity, status: line.state as LineStatus, stockUnits: assigned.get(line.id)?.quantity ?? 0,
-        testItemIds: order.payment_method === "test" ? assigned.get(line.id)?.public_ids : undefined,
+        itemIds: assigned.get(line.id)?.public_ids,
         ...(["T1", "T2"].includes((line.options_snapshot as Record<string, string>)?.design ?? "") ? {
           design: {
             tier: (line.options_snapshot as Record<string, string>).design as "T1" | "T2",
@@ -101,11 +101,14 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
   });
   return <AdminShell staffName={staff.display_name} staffRole={staff.role}>{!archived && staff.role === "owner" && testCheckoutEnabled() && <section className="test-store-control">
     <div><h2>{tr("متجر الاختبار الخاص")}</h2><p>{tr("اعمل طلب تجربة بمخزون منفصل، وبعدها تابعه من لوحة الطلبات.")}</p>
-      {params.testError && <p role="alert">{tr("تعذر فتح متجر الاختبار. راجع إن البيع العام مقفول وحاول تاني.")}</p>}
+      {params.testError && <p role="alert">{tr("تعذر فتح متجر الاختبار. راجع إعدادات التجربة والمخزون وحاول تاني.")}</p>}
     </div>
     <form action="/cliqo-control/orders/test-store" method="post">
       <button className="save-note" type="submit">{tr("افتح المتجر للتجربة")}</button>
     </form>
-    <TestStoreInvite ar={tr.locale === "ar"} />
+    <form action="/cliqo-control/orders/test-store" method="post">
+      <input name="mode" type="hidden" value="exit" /><button className="export-button">{tr("اخرج من التجربة")}</button>
+    </form>
+
   </section>}<OrdersWorkspace key={archived ? "archive" : "board"} orders={rows} canEdit={canEdit} archived={archived} canArchive={canArchive} canDelete={staff.role === "owner"} designerNumber={canEdit && /^[1-9][0-9]{7,14}$/.test(designerNumber) ? designerNumber : null} initialQuery={q} currentPage={current} totalPages={pages} totalMatches={total} /></AdminShell>;
 }

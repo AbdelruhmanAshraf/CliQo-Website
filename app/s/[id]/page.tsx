@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { CopyPaymentIdentifier } from "./copy-payment-identifier";
 import { SharePage } from "./share-page";
 import { ServiceIcon } from "@/app/service-icon";
+import { publicStorageUrl } from "@/lib/supabase/public-storage-url";
 import styles from "../public-page.module.css";
 
 type PublicSmartItem = {
@@ -49,7 +50,7 @@ export default async function SmartItemEntry({ params }: { params: Promise<{ id:
   const item = data as PublicSmartItem;
 
   if (item.kind === "unclaimed") {
-    return <Unavailable title={tr("القطعة لسه متفعّلتش.")} body={tr("لو دي قطعتك، سجّل دخولك واستخدم كود التفعيل المكوّن من ٦ أرقام الموجود على البطاقة داخل العبوة.")} action={<Link href={`/activate?item=${id}`}>{tr("تفعيل القطعة")}</Link>} />;
+    return <Unavailable title={tr("القطعة لسه متفعّلتش.")} body={tr("لو دي قطعتك، سجّل دخولك واستخدم كود التفعيل المكوّن من ٦ أرقام على ظهر كارت الشكر.")} action={<Link href={`/activate?item=${id}`}>{tr("تفعيل القطعة")}</Link>} />;
   }
   if (item.kind === "paused") {
     return <Unavailable title={tr("الرابط متوقف مؤقتًا.")} body={tr("مالك القطعة أوقف الرابط مؤقتًا. جرّب تاني لاحقًا.")} />;
@@ -126,7 +127,7 @@ export default async function SmartItemEntry({ params }: { params: Promise<{ id:
 async function getImageUrl(supabase: Awaited<ReturnType<typeof createClient>>, path?: string | null) {
   if (!path) return null;
   const { data } = await supabase.storage.from("merchant-assets").createSignedUrl(path, 300);
-  return data?.signedUrl ?? null;
+  return publicStorageUrl(data?.signedUrl);
 }
 
 function safeHttpsUrl(value?: string, kind?: PublicSmartItem["kind"], face?: string) {

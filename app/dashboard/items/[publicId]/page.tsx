@@ -68,7 +68,7 @@ export default async function SmartItemSettingsPage({ params }: { params: Promis
         id: item.id, publicId: item.public_id, internalName: item.internal_name,
         state: item.state, destinationUrl: item.destination_url, paymentIdentifier: item.payment_identifier,
         recipientLabel: item.recipient_label, landingPageId: item.landing_page_id,
-      }} configured={configured} payment={payment} supportsPage={supportsPage} requiresPage={supportsPage} pages={pages ?? []} analytics={{ opens: Number(metric?.opens ?? 0), clicks: Number(metric?.clicks ?? 0) }} />
+      }} configured={configured} googleReview={options.face === "review"} payment={payment} supportsPage={supportsPage} requiresPage={supportsPage} pages={pages ?? []} analytics={{ opens: Number(metric?.opens ?? 0), clicks: Number(metric?.clicks ?? 0) }} />
       </>}
       <ArchiveControls id={item.id} archived={Boolean(item.archived_at)} />
     </section>

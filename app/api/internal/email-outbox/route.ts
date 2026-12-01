@@ -1,3 +1,5 @@
+import { catalogDesigns } from "@/lib/catalog-designs";
+import { productPhotos } from "@/lib/product-photos";
 import {timingSafeEqual} from "node:crypto";
 import {NextResponse, type NextRequest} from "next/server";
 import {EmailDeliveryError, createEmailTransport, emailTransportFingerprint} from "@/lib/email";
@@ -106,19 +108,25 @@ export async function POST(request: NextRequest) {
     let failed = 0;
     try {
       const orderIds = [...new Set(claimed.rows.map((row) => row.order_id))];
-      const lineResult = await db.query<OrderEmailLine & {order_id: string}>(
-        "select order_id,product_name_snapshot,quantity,line_total_minor from public.order_lines " +
-        "where order_id=any($1::uuid[]) order by created_at",
+      const lineResult = await db.query<OrderEmailLine & {order_id: string; family: string | null; face: string; variant: string}>(
+        `select l.order_id,l.product_name_snapshot,l.quantity,l.line_total_minor,
+          f.family_key as family,l.options_snapshot->>'face' as face,l.options_snapshot->>'variant' as variant
+          from public.order_lines l left join public.product_skus s on s.id=l.sku_id
+          left join public.product_families f on f.id=s.product_family_id
+          where l.order_id=any($1::uuid[]) order by l.created_at`,
         [orderIds],
       );
       const linesByOrder = new Map<string, OrderEmailLine[]>();
       for (const line of lineResult.rows) {
         const current = linesByOrder.get(line.order_id) ?? [];
-        current.push({product_name_snapshot: line.product_name_snapshot, quantity: line.quantity, line_total_minor: line.line_total_minor});
+        const family = line.family === "pvc-card" ? "card" : line.family ?? "";
+        const imagePath = catalogDesigns[family]?.find(d => d.face === line.face && d.variant === line.variant)
+          ?.images.find(i => i.kind === "mockup")?.src ?? productPhotos[family];
+        current.push({imagePath, product_name_snapshot: line.product_name_snapshot, quantity: line.quantity, line_total_minor: line.line_total_minor});
         linesByOrder.set(line.order_id, current);
       }
-      const accessResult = await db.query<{id: string; order_reference: string; tracking_token_hash: string}>(
-        "select id,order_reference,tracking_token_hash from public.orders where id=any($1::uuid[])",
+      const accessResult = await db.query<{id: string; order_reference: string; tracking_token_hash: string; buyer_user_id: string | null; shipment_tracking_number: string | null}>(
+        "select id,order_reference,tracking_token_hash,buyer_user_id,shipment_tracking_number from public.orders where id=any($1::uuid[])",
         [orderIds],
       );
       const accessByOrder = new Map(accessResult.rows.map((order) => [order.id, order]));
@@ -142,7 +150,9 @@ export async function POST(request: NextRequest) {
             totalMinor: Number(row.payload.total_minor),
             lines: linesByOrder.get(row.order_id) ?? [],
             siteUrl: mailer.siteUrl,
-            orderAccessToken: createOrderAccessToken(access.order_reference, access.tracking_token_hash),
+            orderAccessToken: access.buyer_user_id ? undefined : createOrderAccessToken(access.order_reference, access.tracking_token_hash),
+            trackingNumber: ["shipped", "out_for_delivery", "delivered"].includes(row.payload.state)
+              ? access.shipment_tracking_number : undefined,
           });
           await mailer.transport.sendMail({
             from: mailer.from,

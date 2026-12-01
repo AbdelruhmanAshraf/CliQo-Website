@@ -18,6 +18,7 @@ const links = [
   { href: "/cliqo-control/email", title: "Email", icon: "✉" },
   { href: "/cliqo-control/policies", title: "السياسات وشروط البيع", icon: "§" },
   { href: "/cliqo-control/settings", title: "جاهزية البيع", icon: "◉" },
+  { href: "/cliqo-control/security", title: "الأمان والأجهزة الموثوقة", icon: "⌑" },
 ];
 const roleLabels: Record<StaffRole, string> = {
   owner: "مالك المشروع", admin: "مدير", operations: "إدارة الطلبات",
@@ -30,7 +31,7 @@ export function AdminShell({ children, staffName, staffRole }: { children: React
   const path = usePathname();
   const ownerOnlyLinks = ["/cliqo-control/settings", "/cliqo-control/policies", "/cliqo-control/products", "/cliqo-control/email"];
   const ownerAdminLinks = ["/cliqo-control/inventory"];
-  const visibleLinks = links.filter((link) => link.href === "/cliqo-control" || link.href === "/cliqo-control/orders" || (link.href === "/cliqo-control/customers" ? staffRole !== "fulfillment" : ownerOnlyLinks.includes(link.href) ? staffRole === "owner" : ownerAdminLinks.includes(link.href) ? staffRole === "owner" || staffRole === "admin" : staffRole !== "support"));
+  const visibleLinks = links.filter((link) => link.href === "/cliqo-control" || link.href === "/cliqo-control/orders" || link.href === "/cliqo-control/security" || (link.href === "/cliqo-control/customers" ? staffRole !== "fulfillment" : ownerOnlyLinks.includes(link.href) ? staffRole === "owner" : ownerAdminLinks.includes(link.href) ? staffRole === "owner" || staffRole === "admin" : staffRole !== "support"));
   return <div className="ops-layout" >
     <aside className="ops-sidebar">
       <Link href="/" className="ops-brand" aria-label={tr("CliQo الرئيسية")}><span className="ops-brand-lockup"><CliqoLogo width={126} /><small>{tr("لوحة إدارة المشروع")}</small></span></Link>

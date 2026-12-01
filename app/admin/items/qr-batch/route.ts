@@ -1,3 +1,4 @@
+import { createThankYouCard, createThankYouSheets } from "@/lib/thank-you-card";
 import { strToU8, zipSync } from "fflate";
 import { requireStaff } from "@/lib/admin";
 import { getDb } from "@/lib/db";
@@ -30,9 +31,9 @@ export async function GET(request: Request) {
     || (batchId && (skuId || after))) return new Response("معرف أو فلاتر غير صالحة", { status: 400 });
 
   const { rows } = await getDb().query<{
-    public_id: string; sku_code: string; family_key: string; face: string; variant: string; design: string; state: string;
+    public_id: string; sku_code: string; display_name: string; family_key: string; face: string; variant: string; design: string; state: string;
     token_hash: string | null; print_nonce: string | null;
-  }>(`select i.public_id::text, i.state, s.sku_code, f.family_key, t.token_hash,
+  }>(`select i.public_id::text, i.state, s.sku_code,s.display_name, f.family_key, t.token_hash,
       t.print_nonce,
       coalesce(s.options ->> 'face', '') as face,
       coalesce(s.options ->> 'variant', '') as variant,
@@ -58,22 +59,23 @@ export async function GET(request: Request) {
   });
 
   const files: Record<string, Uint8Array> = {};
-  const hasTwoSidedCardArtwork = selected.some((row) => {
-    const template = getPrintTemplate(row.family_key, row.face, row.variant, row.design);
-    return row.family_key === "pvc-card" && Boolean(template?.frontFile);
-  });
-  const hasPrintTemplate = selected.some((row) => Boolean(getPrintTemplate(row.family_key, row.face, row.variant, row.design)));
+  const cards: Awaited<ReturnType<typeof createThankYouCard>>[] = [];
   const manifest = [["رقم القطعة القصير", "كود الصنف", "العائلة", "الاستخدام", "النسخة", "التصميم", "المعرف الكامل", "رابط QR وNFC", "معرف الدفعة", "حالة القطعة"]];
   const loadedTemplates = new Map<string, LoadedPrintTemplate>();
   const loadedArtworks = new Map<string, LoadedPrintArtwork>();
-  for (const [index, row] of selected.entries()) {
+  for (const row of selected) {
     const shortId = engravingId(row.public_id);
+    let activationCode: string | undefined;
     if (row.print_nonce !== null) {
       const candidate = activationCodeForPrint(row.public_id, Number(row.print_nonce));
       if (row.token_hash !== activationHash(candidate)) return new Response("كود التفعيل لا يطابق سجل القطعة. راجع المخزون قبل الطباعة.", { status: 409 });
+      if (batchId) activationCode = candidate;
     }
-    const pieceFolder = `${String(index + 1).padStart(2, "0")}-${shortId}`;
-    const folder = batchId ? `${row.family_key}/${row.sku_code}/${pieceFolder}` : pieceFolder;
+    if (batchId && !activationCode) return new Response("كود التفعيل غير جاهز لهذه القطعة. لم يتم إنشاء الملف.", { status: 409 });
+    const safePart = (value: string) => value.normalize("NFKC").replace(/[\\/:*?\"<>|\u0000-\u001f]/g, "-").replace(/\s+/g, "-").slice(0, 80);
+    const pieceFolder = shortId;
+    const variantFolder = safePart([row.sku_code, row.face, row.variant, row.design].filter(Boolean).join("-"));
+    const folder = batchId ? `${safePart(row.family_key)}/${variantFolder}/${pieceFolder}` : pieceFolder;
     const filename = `${target.preview ? "TEST-" : ""}CLIQO-QR-${row.public_id}.svg`;
     const template = getPrintTemplate(row.family_key, row.face, row.variant, row.design);
     if (!batchId) files[`qr/${filename}`] = strToU8(await createSmartItemQrSvg(row.public_id, origin, row.face,
@@ -88,7 +90,7 @@ export async function GET(request: Request) {
       const svg = await createSmartItemPrintSvg(row.public_id, origin, row.face, loaded, undefined, shortId);
       if (!batchId) files[`print/${printFilename}`] = strToU8(svg);
       if (batchId) {
-        files[`${folder}/03-qr.svg`] = strToU8(await createSmartItemQrSvg(row.public_id, origin, row.face, template.qr.style));
+        files[`${folder}/04-qr.svg`] = strToU8(await createSmartItemQrSvg(row.public_id, origin, row.face, template.qr.style));
         if (template.frontFile) {
           const artworkKey = JSON.stringify([template.frontFile, template.widthMm, template.heightMm]);
           let front = loadedArtworks.get(artworkKey);
@@ -99,21 +101,30 @@ export async function GET(request: Request) {
           const frontSvg = createPrintArtworkSvg(front);
           files[`${folder}/01-الوجه.svg`] = strToU8(frontSvg);
           files[`${folder}/01-الوجه.png`] = await createSmartItemPrintPng(frontSvg, front);
-          files[`${folder}/02-الظهر-QR-ID.svg`] = strToU8(svg);
-          files[`${folder}/02-الظهر-QR-ID.png`] = await createSmartItemPrintPng(svg, loaded);
+          files[`${folder}/02-الظهر-ID.svg`] = strToU8(svg);
+          files[`${folder}/02-الظهر-ID.png`] = await createSmartItemPrintPng(svg, loaded);
         } else {
           files[`${folder}/01-الوجه.svg`] = strToU8(svg);
           files[`${folder}/01-الوجه.png`] = await createSmartItemPrintPng(svg, loaded);
-          files[`${folder}/02-الظهر-حفر-ID.svg`] = strToU8(createSmartItemBackSvg(shortId, loaded));
+          const backSvg = createSmartItemBackSvg(shortId, loaded);
+          files[`${folder}/02-الظهر-ID.svg`] = strToU8(backSvg);
+          files[`${folder}/02-الظهر-ID.png`] = await createSmartItemPrintPng(backSvg, loaded);
         }
+
       }
     }
     if (batchId && !template) {
-      files[`${folder}/03-qr.svg`] = strToU8(await createSmartItemQrSvg(row.public_id, origin, row.face));
+      files[`${folder}/04-qr.svg`] = strToU8(await createSmartItemQrSvg(row.public_id, origin, row.face));
     }
     const publicUrl = `${origin}/s/${row.public_id}`;
-    if (batchId) files[`${folder}/04-بيانات-القطعة.txt`] = strToU8(
-      `رقم القطعة: ${shortId}\nالمعرف الكامل: ${row.public_id}\nرابط QR وNFC: ${publicUrl}\n\nهذا ملف المصنع. كود التفعيل الخاص لا يظهر هنا؛ يظهر للمالك بعد تسجيل استلام القطعة.\n`);
+    if (batchId && activationCode) {
+      const card = await createThankYouCard(shortId, activationCode);
+      cards.push(card);
+      files[`${folder}/03-كارت-الشكر-الوجه.png`] = card.front;
+      files[`${folder}/03-كارت-الشكر-الظهر.png`] = card.back;
+    }
+    if (batchId) files[`${folder}/05-بيانات-القطعة.txt`] = strToU8(
+      `المنتج: ${row.display_name}\nSKU: ${row.sku_code}\nرقم القطعة المطبوع: ${shortId}\nالمعرف الكامل: ${row.public_id}\nرابط QR وNFC: ${publicUrl}\nكود التفعيل الخاص: ${activationCode}\n\nاكتب الكود يدويًا على كارت الشكر الخاص بهذه القطعة عند التغليف. لا تضع الكود في QR أو NFC. هذا الملف سري؛ لا تشاركه خارج من ينفذ الطباعة والتغليف.\n`);
     manifest.push([shortId, row.sku_code, row.family_key, row.face, row.variant, row.design, row.public_id,
       publicUrl, batchId ?? "", row.state]);
   }
@@ -125,14 +136,23 @@ export async function GET(request: Request) {
     next.searchParams.set("after", nextAfter);
     files["NEXT-BATCH.txt"] = strToU8(`More ready items exist. Download the next batch while signed in as owner:\n${next}\n`);
   }
-  const sideInstructions = batchId && !hasPrintTemplate
-    ? "الدفعة لا تملك قالب تصميم طباعة بعد؛ يحتوي كل فولدر على QR ورابط القطعة وبياناتها فقط. اربط قالب التصميم قبل إرسالها للمصنع.\n"
-    : hasTwoSidedCardArtwork
-    ? "للكروت: الوجه.png/svg هو التصميم الأمامي، والظهر-QR-ID.png/svg هو التصميم الخلفي وفيه QR ورقم القطعة القصير.\n"
-    : hasPrintTemplate
-      ? "كل فولدر في الدفعة يمثل قطعة واحدة: الوجه للطباعة، والظهر-حفر-ID يحتوي الرقم القصير للحفر.\n"
-      : "ملفات qr تحتوي QR مستقل لكل قطعة، وملف manifest.csv يربط كل QR بمعرفه ورابطه. قالب التصميم الكامل غير مربوط لهذا الصنف بعد.\n";
-  const codeInstructions = "QR وNFC يستخدمان رابط CliQo نفسه. كود التفعيل الخاص لا يدخل ملفات المصنع، ويظهر للمالك بعد تسجيل استلام القطع.\n";
+  const sideInstructions = batchId
+    ? "ملفات 01 و02 للمنتج. ملفات 03 لكارت الشكر المطابق لكل قطعة.\n"
+    : "ملفات QR لكل قطعة.\n";
+  const codeInstructions = batchId
+    ? "الكارت فارغ لكتابة كود التفعيل يدويًا. اطبع A3 بنسبة 100% على الوجهين مع القلب على الحافة الطويلة، ثم استخدم ملف بيانات كل قطعة لمطابقة كودها عند التغليف.\n"
+    : "QR وNFC يستخدمان رابط CliQo نفسه. أكواد التفعيل الخاصة غير موجودة في التصدير العام.\n";
+  const format = params.get("format");
+  if (format === "cards-pdf" || format === "cards-preview") {
+    if (!batchId || cards.length !== selected.length) return new Response(null, { status: 404 });
+    const sheets = await createThankYouSheets(cards);
+    const isPdf = format === "cards-pdf";
+    return new Response(Buffer.from(isPdf ? sheets.pdf : sheets.preview), { headers: {
+      "Content-Type": isPdf ? "application/pdf" : "image/png",
+      "Content-Disposition": `attachment; filename="CLIQO-cards-${batchId}.${isPdf ? "pdf" : "png"}"`,
+      "Cache-Control": "private, no-store",
+    } });
+  }
   files["README.txt"] = strToU8(`${target.preview ? "تجربة محلية فقط؛ لا تطبع هذه الأكواد للبيع.\n" : ""}عدد القطع: ${selected.length}\nمعرف الدفعة: ${batchId ?? "تصدير عام للصنف"}\n${sideInstructions}${codeInstructions}ملف manifest.csv يربط كل قطعة ورابطها. راجع التصميم وافحص عينة فعلية بالهاتف قبل الإنتاج.\n`);
   const zip = zipSync(files, { level: 6 });
   return new Response(Buffer.from(zip), { headers: {

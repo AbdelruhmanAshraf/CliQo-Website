@@ -20,6 +20,7 @@ type NewLine = Omit<CartLine, "key" | "quantity">;
 type CartContextValue = {
   items: CartLine[];
   ready: boolean;
+  signedIn: boolean;
   count: number;
   subtotal: number;
   maxQuantity: number;
@@ -53,9 +54,9 @@ export function validLines(value: unknown): CartLine[] {
   ));
 }
 
-export function CartProvider({ children, testMode = false, publicTestMode = false }: { children: ReactNode; testMode?: boolean; publicTestMode?: boolean }) {
-  const storageKey = publicTestMode ? "cliqo-public-test-cart-v1" : testMode ? "cliqo-test-cart-v1" : STORAGE_KEY;
-  const maxQuantity = publicTestMode ? 1 : 20;
+export function CartProvider({ children, testMode = false, signedIn = false }: { children: ReactNode; testMode?: boolean; signedIn?: boolean }) {
+  const storageKey = testMode ? "cliqo-test-cart-v1" : STORAGE_KEY;
+  const maxQuantity = 20;
   const [items, setItems] = useState<CartLine[]>([]);
   const [ready, setReady] = useState(false);
 
@@ -86,7 +87,6 @@ export function CartProvider({ children, testMode = false, publicTestMode = fals
     const key = line.skuId + (design ? ":" + encodeURIComponent(JSON.stringify({ businessName: design.businessName, destinationUrl: design.destinationUrl })) : "");
     setItems((current) => {
       const existing = current.find((item) => item.key === key);
-      if (maxQuantity === 1 && current.some(item => item.skuId === line.skuId)) return current;
       if (existing) return current.map((item) => item.key === key ? { ...item, customDesign: line.customDesign, quantity: Math.min(maxQuantity, item.quantity + 1) } : item);
       return [...current, { ...line, key, quantity: 1 }];
     });
@@ -105,6 +105,7 @@ export function CartProvider({ children, testMode = false, publicTestMode = fals
   const value = useMemo(() => ({
     items,
     ready,
+    signedIn,
     count: items.reduce((total, item) => total + item.quantity, 0),
     maxQuantity,
     subtotal: items.reduce((total, item) => total + item.unitPriceEgp * item.quantity, 0),
@@ -112,7 +113,7 @@ export function CartProvider({ children, testMode = false, publicTestMode = fals
     setQuantity,
     removeItem,
     clearCart,
-  }), [items, ready, maxQuantity, addItem, setQuantity, removeItem, clearCart]);
+  }), [items, ready, signedIn, maxQuantity, addItem, setQuantity, removeItem, clearCart]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

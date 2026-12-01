@@ -29,12 +29,12 @@ export function ActivationForm({ publicId }: { publicId: string | null }) {
       if (error || data !== true) throw error ?? new Error("Activation rejected");
       router.replace(publicId ? `/dashboard/items/${publicId}` : "/dashboard"); router.refresh();
     } catch {
-      setMessage("كود التفعيل غير صحيح أو مستخدم أو تم إيقاف المحاولات مؤقتًا. تأكد من QR وكود التفعيل المرفق مع القطعة أو تواصل مع الدعم.");
+      setMessage("كود التفعيل غير صحيح أو مستخدم أو تم إيقاف المحاولات مؤقتًا. تأكد من QR وكود التفعيل على ظهر كارت الشكر، أو تواصل مع الدعم.");
     } finally { setBusy(false); }
   }
   return <form className={styles.codeForm} data-testid="activation-form" data-hydrated={hydrated} onSubmit={submit}>
     <fieldset disabled={!hydrated || busy}>
-    <label htmlFor="activation">{tr("كود التفعيل الخاص المرفق مع القطعة")}</label>
+    <label htmlFor="activation">{tr("كود التفعيل الخاص على ظهر كارت الشكر")}</label>
     <input id="activation" type="text" pattern="(?:[0-9٠-٩۰-۹]{6}|[A-Fa-f0-9]{16}|[A-Fa-f0-9]{32})" autoComplete="off" required minLength={6} maxLength={32} value={token} onChange={(event) => setToken(event.target.value)} dir="ltr" />
     <button type="submit">{busy ? tr("جاري التفعيل…") : tr("فعّل القطعة")}</button>
     </fieldset>

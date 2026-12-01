@@ -1,5 +1,5 @@
 export type EmailLocale = "ar" | "en";
-export type OrderEmailLine = { product_name_snapshot: string; quantity: number; line_total_minor: number };
+export type OrderEmailLine = { product_name_snapshot: string; quantity: number; line_total_minor: number; imagePath?: string };
 export type OrderEmailData = {
   locale: EmailLocale;
   eventType: "order_received" | "order_update";
@@ -13,7 +13,8 @@ export type OrderEmailData = {
   totalMinor: number;
   lines: OrderEmailLine[];
   siteUrl: string;
-  orderAccessToken: string;
+  orderAccessToken?: string;
+  trackingNumber?: string | null;
 };
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
@@ -77,13 +78,13 @@ const orderStates: Record<EmailLocale, Record<string, string>> = {
   ar: {
     new: "جديد", confirmed: "مؤكد", awaiting_design: "بانتظار التصميم",
     in_production: "قيد الإنتاج", quality_check: "فحص الجودة",
-    ready_to_ship: "جاهز للشحن", shipped: "تم الشحن", delivered: "تم التسليم",
+    ready_to_ship: "جاهز للشحن", shipped: "تم الشحن", out_for_delivery: "خرج للتوصيل", delivered: "تم التسليم",
     cancelled: "ملغي", returned: "مرتجع",
   },
   en: {
     new: "New", confirmed: "Confirmed", awaiting_design: "Awaiting design",
     in_production: "In production", quality_check: "Quality check",
-    ready_to_ship: "Ready to ship", shipped: "Shipped", delivered: "Delivered",
+    ready_to_ship: "Ready to ship", shipped: "Shipped", out_for_delivery: "Out for delivery", delivered: "Delivered",
     cancelled: "Cancelled", returned: "Returned",
   },
 };
@@ -115,16 +116,20 @@ export function buildOrderEmail(data: OrderEmailData) {
       : data.paymentState === "paid" ? "Your payment is confirmed."
         : data.paymentState === "refunded" ? "Your payment was refunded."
           : "Payment status: " + data.paymentState;
+  const base = data.siteUrl.replace(/\/+$/, "");
   const items = data.lines.map((line) => {
     const name = escapeHtml(line.product_name_snapshot);
     const quantity = Math.max(1, Math.trunc(line.quantity));
-    return "<tr><td style=\"padding:12px 0;border-bottom:1px solid #e6e8eb\">" + name + " × " + quantity +
+    const photo = line.imagePath?.startsWith("/products/")
+      ? `<img src="${escapeHtml(base + line.imagePath)}" alt="" width="44" height="44" style="object-fit:contain;vertical-align:middle;margin-inline-end:8px">`
+      : "";
+    return "<tr><td style=\"padding:12px 0;border-bottom:1px solid #e6e8eb\">" + photo + name + " × " + quantity +
       "</td><td dir=\"ltr\" style=\"padding:12px 0;border-bottom:1px solid #e6e8eb;text-align:end\">" +
       money(line.line_total_minor, data.locale) + "</td></tr>";
   }).join("");
-  const base = data.siteUrl.replace(/\/+$/, "");
   const logoUrl = escapeHtml(base + "/brand/2026-11-identity/wordmark-black.png");
-  const orderUrl = base + "/orders/" + encodeURIComponent(data.reference) + "/access?token=" + encodeURIComponent(data.orderAccessToken);
+  const orderUrl = base + "/orders/" + encodeURIComponent(data.reference);
+  const trackingUrl = data.orderAccessToken ? orderUrl + "/access?token=" + encodeURIComponent(data.orderAccessToken) : orderUrl;
   const contactUrl = base + "/contact";
   const title = ar
     ? data.eventType === "order_received" ? "استلمنا طلبك" : "تحديث على طلبك"
@@ -133,7 +138,13 @@ export function buildOrderEmail(data: OrderEmailData) {
   const intro = ar
     ? data.eventType === "order_received" ? "طلبك وصلنا، وهنراجعه قبل التجهيز." : "حالة طلبك اتحدثت."
     : data.eventType === "order_received" ? "Your order has arrived and will be reviewed before preparation." : "Your order status has changed.";
-  const orderLinkNote = ar
+  const trackingLabel = ar ? "رقم تتبع الشحنة" : "Shipment tracking number";
+  const trackingText = data.trackingNumber ? trackingLabel + ": " + data.trackingNumber + "\n" : "";
+  const trackingHtml = data.trackingNumber
+    ? `<p style="margin:8px 0 0">${trackingLabel}: <bdi dir="ltr">${escapeHtml(data.trackingNumber)}</bdi></p>` : "";
+  const orderLinkNote = !data.orderAccessToken
+    ? ar ? "سجّل دخول بنفس البريد لمتابعة الطلب." : "Sign in with this email to track your order."
+    : ar
     ? "رابط آمن لمتابعة الطلب؛ لا تشاركه مع غيرك."
     : "This secure order link grants access to your order. Do not share it.";
   const summaryRows = ar
@@ -151,11 +162,11 @@ export function buildOrderEmail(data: OrderEmailData) {
   const text = ar
     ? "أهلًا " + data.customerName + "،\n" + intro + "\nرقم الطلب: " + data.reference + "\nالحالة: " +
       (orderStates.ar[data.state] ?? data.state) + "\n" + payment + "\n\n" + plainItems + "\n\n" +
-      plainSummary + "\n\n" + orderLinkNote + "\n" + orderUrl + "\nللمساعدة: " + contactUrl +
+      plainSummary + "\n\n" + orderLinkNote + "\n" + trackingUrl + "\n" + trackingText + "للمساعدة: " + contactUrl +
       "\nCliQo | One Click .. You’re There"
     : "Hi " + data.customerName + ",\n" + intro + "\nOrder: " + data.reference + "\nStatus: " +
       (orderStates.en[data.state] ?? data.state) + "\n" + payment + "\n\n" + plainItems + "\n\n" +
-      plainSummary + "\n\n" + orderLinkNote + "\n" + orderUrl + "\nHelp: " + contactUrl +
+      plainSummary + "\n\n" + orderLinkNote + "\n" + trackingUrl + "\n" + trackingText + "Help: " + contactUrl +
       "\nCliQo | One Click .. You’re There";
 
   const html = "<!doctype html><html lang=\"" + data.locale + "\" dir=\"" + direction +
@@ -169,10 +180,10 @@ export function buildOrderEmail(data: OrderEmailData) {
     "<p style=\"line-height:1.8;margin:0 0 18px\">" + (ar ? "أهلًا " + customerName + "، " : "Hi " + customerName + " ") +
     escapeHtml(intro) + "</p><div style=\"padding:14px 16px;background:#f5f5f6;border-radius:12px;margin-bottom:18px\">" +
     "<strong>" + (ar ? "رقم الطلب" : "Order") + ": <bdi dir=\"ltr\">" + reference + "</bdi></strong><p style=\"margin:8px 0 0\">" +
-    (ar ? "الحالة" : "Status") + ": " + status + "</p></div><p style=\"line-height:1.8\">" + escapeHtml(payment) +
+    (ar ? "الحالة" : "Status") + ": " + status + "</p>" + trackingHtml + "</div><p style=\"line-height:1.8\">" + escapeHtml(payment) +
     "</p><table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;margin:18px 0\">" +
     items + "<tr><td colspan=\"2\" style=\"padding-top:14px\"><table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\">" +
-    summaryHtml + "</table></td></tr></table><a href=\"" + escapeHtml(orderUrl) +
+    summaryHtml + "</table></td></tr></table><a href=\"" + escapeHtml(trackingUrl) +
     "\" style=\"display:inline-block;background:#000000;color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:700\">" +
     (ar ? "متابعة الطلب" : "View order") + "</a><p style=\"font-size:13px;line-height:1.8;color:#606064;margin:12px 0 20px\">" +
     escapeHtml(orderLinkNote) + "</p><p style=\"font-size:13px;line-height:1.8;color:#606064\">" +

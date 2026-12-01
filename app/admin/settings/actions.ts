@@ -94,18 +94,16 @@ export async function updateCheckoutSettings(formData: FormData) {
         && current.transactional_email_fingerprint === emailTransportFingerprint());
       emailNeedsTest = desired.sales_enabled && !emailReady;
       let salesEnabled = desired.sales_enabled && !emailNeedsTest;
-      if (supportChanged || (current.sales_enabled && (!supportReady || !emailReady))) salesEnabled = false;
+      if (!emailReady) salesEnabled = false;
 
-      if (desired.cod_enabled && !current.carrier_integration_ready) errorCode = "carrier";
-      else if (desired.card_enabled && !currentCardGatewayReady) errorCode = "gateway";
+      if (desired.card_enabled && !currentCardGatewayReady) errorCode = "gateway";
       else if (desired.card_enabled && gatewayName !== "Paymob") errorCode = "gateway-name";
       else if (desired.cod_enabled && (!carrierName || shippingMinor === null)) errorCode = "carrier-details";
-      else if (desired.sales_enabled && !current.sales_enabled && !supportReady) errorCode = "gate";
 
       if (!errorCode && salesEnabled) {
-        const paymentReady = (desired.cod_enabled && current.carrier_integration_ready)
-          || (desired.card_enabled && currentCardGatewayReady);
-        if (!current.carrier_integration_ready || !paymentReady || !current.policies_approved || !supportReady || !emailReady) {
+        const paymentReady = desired.cod_enabled
+          || (desired.card_enabled && currentCardGatewayReady && current.carrier_integration_ready);
+        if (!paymentReady || !emailReady) {
           errorCode = "gate";
         } else {
           const inventory = await client.query<{ available_skus: number }>(

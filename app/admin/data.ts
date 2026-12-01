@@ -2,7 +2,7 @@ export const orderStatusLabels = {
   new: "جديد", confirmed: "مؤكد", awaiting_design: "بانتظار التصميم",
   in_production: "قيد الإنتاج", quality_check: "فحص الجودة",
   ready_to_ship: "جاهز للشحن", shipped: "تم الشحن",
-  delivered: "تم التسليم", cancelled: "ملغي", returned: "مرتجع",
+  out_for_delivery: "خرج للتوصيل", delivered: "تم التسليم", cancelled: "ملغي", returned: "مرتجع",
 } as const;
 
 export const lineStatusLabels = {
@@ -19,7 +19,7 @@ export type OrderRow = {
   lines: {
     id: string; name: string; option: string; qty: number; status: LineStatus;
     stockUnits: number;
-    testItemIds?: string[];
+    itemIds?: string[];
     design?: { tier: "T1" | "T2"; businessName: string; destinationUrl: string | null; brief: string | null; files: { name: string; url: string }[] };
   }[];
   notes: { id: number; body: string; createdAt: string }[];

@@ -15,6 +15,7 @@ export async function generateMetadata() {
 
 export default async function ContactPage() {
   const tr = await getCopy();
+  const ar = tr.locale === "ar";
   let support: { support_channel_ready: boolean; support_email: string | null; support_whatsapp: string | null } | null = null;
   try {
     const result = await getDb().query<{ support_channel_ready: boolean; support_email: string | null; support_whatsapp: string | null }>(
@@ -29,25 +30,20 @@ export default async function ContactPage() {
     <section className={styles.hero}>
       <p className={styles.eyebrow}>CliQo · CONTACT</p>
       <h1>{tr("تواصل مع CliQo")}</h1>
-      <p>{tr("بنجهّز المنتجات وقناة دعم رسمية قبل فتح البيع. هتلاقي حالة كل منتج بوضوح في المتجر.")}</p>
+      <p>{ar ? "عندك سؤال عن منتج أو طلب؟ تواصل مع كليكو." : "Have a question about a product or an order? Get in touch with CliQo."}</p>
     </section>
     <section className={styles.status}>
       <div className={styles.brand}><CliqoLogo width={150} /></div>
       <div>
-        <span className={styles.pill}>{tr("الطلبات لم تُفتح بعد")}</span>
-        <h2>{support?.support_channel_ready ? tr("قناة الدعم الرسمية جاهزة") : tr("قناة الدعم قيد التجهيز")}</h2>
-        <p>{support?.support_channel_ready ? tr("تواصل مع CliQo من إحدى القنوات المعتمدة أدناه.") : tr("لسه مفيش وسيلة تواصل رسمية معتمدة. الصفحة دي مش بتجمع بياناتك، ومش بتعرض سعرًا أو موعد تسليم قبل اعتمادهم.")}</p>
+        <span className={styles.pill}>{ar ? "خدمة العملاء" : "Customer support"}</span>
+        <h2>{support?.support_whatsapp || (support?.support_channel_ready && support.support_email) ? (ar ? "إحنا معاك" : "We’re here to help") : (ar ? "قناة التواصل قيد التجهيز" : "Contact details are being prepared")}</h2>
+        <p>{support?.support_whatsapp ? (ar ? "راسلنا على واتساب لو محتاج مساعدة في منتج أو طلب." : "Message us on WhatsApp for help with a product or order.") : (ar ? "تقدر تتصفح المنتجات وتشوف إجابات الأسئلة الشائعة." : "You can browse the products and read our frequently asked questions.")}</p>
         <div className={styles.actions}>
           {support?.support_channel_ready && support.support_email && <a className={styles.primary} href={`mailto:${support.support_email}`}>{tr("راسلنا بالبريد")}</a>}
-          {support?.support_channel_ready && support.support_whatsapp && <a className={styles.secondary} href={`https://wa.me/${support.support_whatsapp}`} target="_blank" rel="noreferrer">{tr("تواصل عبر واتساب")}</a>}
-          {!support?.support_channel_ready && <><Link className={styles.primary} href="/products">{tr("تصفّح المنتجات")}</Link><Link className={styles.secondary} href="/faq">{tr("الأسئلة الشائعة")}</Link></>}
+          {support?.support_whatsapp && <a className={styles.secondary} href={`https://wa.me/${support.support_whatsapp}`} target="_blank" rel="noreferrer">{tr("تواصل عبر واتساب")} <bdi>+{support.support_whatsapp}</bdi></a>}
+          {!support?.support_whatsapp && !(support?.support_channel_ready && support.support_email) && <><Link className={styles.primary} href="/products">{tr("تصفّح المنتجات")}</Link><Link className={styles.secondary} href="/faq">{tr("الأسئلة الشائعة")}</Link></>}
         </div>
       </div>
-    </section>
-    <section className={styles.steps} aria-label={tr("خطوات فتح البيع")}>
-      <article><b>01</b><h3>{tr("اعتماد العينات")}</h3><p>{tr("مراجعة الشكل والخامة والطباعة وقراءة NFC وQR لكل منتج جاهز.")}</p></article>
-      <article><b>02</b><h3>{tr("تثبيت الأسعار والتوصيل")}</h3><p>{tr("اعتماد السعر والتغليف والشحن والسياسات وقناة الدعم.")}</p></article>
-      <article><b>03</b><h3>{tr("فتح شراء الجاهز")}</h3><p>{tr("الشراء هيظهر للمنتجات المعتمدة فقط؛ الباقي هيفضل واضح إنه قيد التجهيز.")}</p></article>
     </section>
   </main><MarketingFooter /></>;
 }

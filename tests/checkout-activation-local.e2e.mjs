@@ -18,11 +18,11 @@ assert.ok(localHosts.includes(new URL(base).hostname), "Checkout test only runs 
 assert.ok(localHosts.includes(new URL(envFile.NEXT_PUBLIC_SUPABASE_URL).hostname), "Checkout test only runs against local Supabase");
 assert.ok(localHosts.includes(new URL(envFile.CLIQO_DATABASE_URL).hostname), "Checkout test only runs against a local database");
 
-// Give the local server a fake, non-deliverable email fingerprint. No email worker is started.
+// Use local Mailpit only; the test never sends to an external SMTP server.
 Object.assign(process.env, {
   NODE_ENV: "development",
   CLIQO_SMTP_HOST: "127.0.0.1",
-  CLIQO_SMTP_PORT: "2525",
+  CLIQO_SMTP_PORT: "54335",
   CLIQO_SMTP_SECURE: "false",
   CLIQO_SMTP_USER: "",
   CLIQO_SMTP_PASSWORD: "",
@@ -60,15 +60,14 @@ function totp(secret) {
   return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
-async function createAccount(role) {
-  const email = `cliqo-checkout-${randomUUID()}@example.invalid`;
+async function createAccount(role, email = `cliqo-checkout-${randomUUID()}@example.invalid`, mobile = false) {
   const password = randomBytes(24).toString("hex");
   const created = await admin.auth.admin.createUser({email, password, email_confirm: true});
   if (created.error) throw new Error("Could not create a local test account");
   const id = created.data.user.id; users.push(id);
   if (role) await db.query("insert into public.staff_members(user_id,display_name,role) values($1,$2,$3)", [id, "Local test owner", role]);
 
-  const context = await browser.newContext({viewport: {width: 1440, height: 1000}});
+  const context = await browser.newContext({viewport: {width: mobile ? 390 : 1440, height: 900}, isMobile: mobile, hasTouch: mobile});
   let cookies = [];
   const auth = createServerClient(envFile.NEXT_PUBLIC_SUPABASE_URL, envFile.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
     cookieOptions: {name: "sb-cliqo-auth-token"},
@@ -154,9 +153,22 @@ try {
     await db.query("commit");
   } catch (error) { await db.query("rollback"); throw error; }
 
-  customer = await createAccount(); fixture.customerId = customer.id;
+  customer = await createAccount(undefined, fixture.buyerEmail, true); fixture.customerId = customer.id;
   second = await createAccount(); fixture.secondId = second.id;
   owner = await createAccount("owner"); fixture.ownerId = owner.id;
+
+  for (const [account, width] of [[customer, 390], [second, 1440]]) {
+    await account.page.goto(base + "/dashboard/profile", {waitUntil: "domcontentloaded"});
+    const profile = account.page.locator("form").filter({has: account.page.locator('input[name="name"]')});
+    await profile.locator('input[name="name"]').fill("CliQo QA Profile");
+    await profile.locator('input[name="phone"]').fill("+201000000200");
+    await profile.locator('button[type="submit"]').click();
+    await profile.locator('[role="status"]').waitFor();
+    assert.ok(await profile.locator('[role="status"]').textContent().then(text => text.includes("saved")));
+    await account.page.reload({waitUntil: "domcontentloaded"});
+    assert.equal(await profile.locator('input[name="name"]').inputValue(), "CliQo QA Profile");
+    assert.equal(await account.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, `Profile fits ${width}px`);
+  }
 
   const page = await customer.auth.rpc("save_merchant_page", {
     p_page_id: null, p_display_name: "Synthetic customer profile", p_short_description: "Local test only",
@@ -174,19 +186,25 @@ try {
   await customer.page.addInitScript((items) => {
     if (location.pathname === "/checkout") localStorage.setItem("cliqo-cart-v1", JSON.stringify(items));
   }, cart);
-  let apiRequestKey = null;
+  let apiBody = null;
   customer.page.on("request", (request) => {
     if (request.url().endsWith("/api/orders") && request.method() === "POST") {
-      try { apiRequestKey = request.postDataJSON().requestKey; } catch { /* The API assertion reports failure. */ }
+      try { apiBody = request.postDataJSON(); } catch { /* The API assertion reports failure. */ }
     }
   });
   await customer.page.goto(base + "/checkout", {waitUntil: "domcontentloaded"});
-  await customer.page.locator("input[name=name]").waitFor();
+  await customer.page.locator("input[name=name]").waitFor().catch(async error => {
+    const heading = await customer.page.locator("h1,h2,.checkout-error").allTextContents();
+    throw new Error(`Checkout form unavailable at ${new URL(customer.page.url()).pathname}: ${heading.join(" · ")}`, {cause: error});
+  });
   await customer.page.locator("button[type=submit]").waitFor();
   await customer.page.waitForFunction(() => Boolean(document.querySelector(".checkout-summary .checkout-total")));
   await customer.page.locator("input[name=name]").fill("Synthetic Local Buyer");
   await customer.page.locator("input[name=phone]").fill(fixture.phone);
-  await customer.page.locator("input[name=email]").fill(fixture.buyerEmail);
+  const emailField = customer.page.locator("input[name=email]");
+  assert.equal(await emailField.inputValue(), fixture.buyerEmail);
+  assert.equal(await emailField.getAttribute("readonly"), "");
+  assert.equal(await customer.page.locator("input[name=name]").evaluate(input => getComputedStyle(input).fontSize), "16px");
   await customer.page.locator("input[name=governorate]").fill("Cairo");
   await customer.page.locator("input[name=city]").fill("Synthetic City");
   await customer.page.locator("input[name=street]").fill("1 Local Test Street");
@@ -194,8 +212,8 @@ try {
   await customer.page.locator("form.checkout-form button[type=submit]").click();
   const orderResponse = await orderResponsePromise;
   assert.equal(orderResponse.status(), 201, "Checkout creates a synthetic COD order");
-  assert.ok(apiRequestKey, "Checkout submits an idempotency key");
-  const idempotencyHash = createHash("sha256").update(apiRequestKey).digest("hex");
+  assert.ok(apiBody?.requestKey, "Checkout submits an idempotency key");
+  const idempotencyHash = createHash("sha256").update(apiBody.requestKey).digest("hex");
   const order = await waitForDb(
     "select id,order_reference,state::text,payment_method::text,payment_state::text,subtotal_minor,shipping_minor,total_minor,email_locale from public.orders where idempotency_key=$1",
     [idempotencyHash], (row) => Boolean(row), "Synthetic order was not written to the database",
@@ -204,7 +222,7 @@ try {
   assert.match(fixture.orderReference, /^CQ-[0-9]{6,}$/);
   await customer.page.waitForURL((url) => url.pathname === "/orders/" + fixture.orderReference, {timeout: 30000});
   assert.deepEqual({state: order.state, payment_method: order.payment_method, payment_state: order.payment_state}, {
-    state: "new", payment_method: "cod", payment_state: "cod_to_collect",
+    state: "confirmed", payment_method: "cod", payment_state: "cod_to_collect",
   });
   assert.equal(order.subtotal_minor, 10000);
   assert.equal(order.shipping_minor, 2000);
@@ -218,20 +236,55 @@ try {
   assert.equal(outbox[0].email_locale, "en");
   assert.equal("shipping_address" in outbox[0].payload, false, "Email queue excludes the address");
 
-  await owner.page.goto(base + "/cliqo-control/orders?q=" + encodeURIComponent(fixture.orderReference), {waitUntil: "domcontentloaded"});
-  const status = owner.page.locator("select.status-select").first();
-  await status.waitFor();
-  assert.equal(await status.inputValue(), "new");
-  await status.selectOption("confirmed");
-  await waitForDb(
-    `select o.state::text, b.reserved, i.order_line_id
-     from public.orders o join public.order_lines l on l.order_id=o.id
-     join public.inventory_balances b on b.sku_id=l.sku_id
-     join public.smart_items i on i.sku_id=l.sku_id where o.id=$1 and i.id=$2`,
-    [order.id, fixture.itemId], (row) => row?.state === "confirmed" && row.reserved === 1 && row.order_line_id === line.id,
-    "Confirming the order did not reserve stock and assign the prepared smart item",
+  const saved = await waitForDb(
+    `select b.reserved, i.order_line_id from public.inventory_balances b
+     join public.smart_items i on i.sku_id=b.sku_id where i.id=$1`,
+    [fixture.itemId], row => row?.reserved === 1 && row.order_line_id === line.id,
+    "Checkout did not reserve and assign the last physical unit",
   );
-  assert.equal((await db.query("select count(*)::int as count from app_private.email_outbox where order_id=$1 and event_type='order_update'", [order.id])).rows[0].count, 1);
+  assert.equal(saved.reserved, 1);
+  const retry = await customer.context.request.post(base + "/api/orders", {data: apiBody, headers: {origin: base}});
+  assert.equal(retry.status(), 200);
+  assert.equal((await retry.json()).reference, order.order_reference, "A retry succeeds after the last unit was reserved");
+  const guest = await browser.newContext();
+  assert.equal((await guest.request.post(base + "/api/orders", {data: apiBody, headers: {origin: base}})).status(), 401);
+  await guest.close();
+  const otherAccountPage = await second.context.request.get(base + "/orders/" + order.order_reference);
+  assert.ok(!(await otherAccountPage.text()).includes("Synthetic Local Buyer"), "Other accounts cannot view the order");
+
+  await owner.page.goto(base + "/cliqo-control/orders/" + order.id + "/shipping", {waitUntil: "domcontentloaded"});
+  const trackingForm = owner.page.locator("form").filter({has: owner.page.locator("input[name=trackingNumber]")});
+  await trackingForm.locator("input[name=trackingNumber]").fill("CLIQO-QA-TRACK");
+  await trackingForm.locator("button").click();
+  await waitForDb("select shipment_tracking_number from public.orders where id=$1",[order.id],
+    row => row?.shipment_tracking_number === "CLIQO-QA-TRACK", "Staff shipment number was not saved");
+  for (const next of ["shipped","out_for_delivery","delivered"]) {
+    await owner.page.locator(".shipping-panel form:not(:has(input[name=trackingNumber])) button").click();
+    await waitForDb("select state::text from public.orders where id=$1", [order.id], row => row?.state === next, "Staff shipping transition failed");
+  }
+  assert.equal((await db.query("select count(*)::int as count from app_private.email_outbox where order_id=$1", [order.id])).rows[0].count, 4);
+  await customer.page.goto(base + "/dashboard", {waitUntil: "domcontentloaded"});
+  await customer.page.getByText("CLIQO-QA-TRACK").waitFor();
+  await customer.page.locator('[aria-current="step"]').filter({hasText: "Delivered"}).waitFor();
+
+  if (process.env.CLIQO_QA_EMAIL_CRON_SECRET) {
+    const delivery = await fetch(base + "/api/internal/email-outbox", {
+      method: "POST",
+      headers: {authorization: "Bearer " + process.env.CLIQO_QA_EMAIL_CRON_SECRET},
+    });
+    assert.equal(delivery.status, 200, "Local email worker reached Mailpit");
+    const deliveryStatus = await db.query("select status from app_private.email_outbox where order_id=$1", [order.id]);
+    assert.equal(deliveryStatus.rows.filter(row => row.status === "sent").length, 4);
+    const localMail = "http://127.0.0.1:54334";
+    const received = await (await fetch(localMail + "/api/v1/messages")).json();
+    const messages = received.messages.filter(message => message.To?.some(person => person.Address === fixture.buyerEmail)
+      && message.Subject?.includes(order.order_reference));
+    assert.equal(messages.length, 4, "Mailpit captures each of the four order status emails");
+    const last = await (await fetch(localMail + "/api/v1/message/" + messages[0].ID)).json();
+    assert.ok(last.HTML.includes(base + "/orders/" + order.order_reference), "Email links to account order tracking");
+    await fetch(localMail + "/api/v1/messages", {method: "DELETE", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({IDs: messages.map(message => message.ID)})});
+  }
 
   await customer.page.goto(base + "/activate?item=" + fixture.publicId, {waitUntil: "domcontentloaded"});
   await customer.page.locator('[data-testid="activation-form"][data-hydrated="true"] #activation:not([disabled])').waitFor();
@@ -268,7 +321,7 @@ try {
   assert.equal(updatedRedirect.status(), 307);
   assert.equal(updatedRedirect.headers()["location"], "https://example.org/local-updated");
 
-  console.log("PASS: synthetic checkout order, COD totals, admin confirmation, stock reservation, per-piece activation across two accounts, one-time claim, and stable redirect destination");
+  console.log("PASS: synthetic checkout order, COD totals, automatic reservation, tracking and delivery, per-piece activation across two accounts, one-time claim, and stable redirect destination");
 } finally {
   await browser.close().catch(() => undefined);
   if (dbConnected) {

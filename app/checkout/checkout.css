@@ -20,3 +20,7 @@
 .order-design-details .design-brief { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .checkout-test-notice { padding: 12px 14px; border-inline-start: 3px solid #fb6221; background: #f2f2f2; }
+
+@media(max-width: 750px) { .st-checkout .checkout-fields :is(input, textarea, select) { font-size: 16px; } }
+
+.order-piece-ids { display: block; margin-top: 5px; }

@@ -72,7 +72,7 @@ export function createPrintArtworkSvg(artwork: LoadedPrintArtwork) {
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${artwork.widthMm}mm" height="${artwork.heightMm}mm" viewBox="0 0 ${artwork.width} ${artwork.height}"><image x="0" y="0" width="${artwork.width}" height="${artwork.height}" href="data:${artwork.mime};base64,${artwork.base64}"/></svg>`;
 }
 
-export async function createSmartItemPrintSvg(publicId: string, origin: string, face: string, template: LoadedPrintTemplate, previewQr?: string, identifier?: string) {
+export async function createSmartItemPrintSvg(publicId: string, origin: string, face: string, template: LoadedPrintTemplate, previewQr?: string, identifier?: string, activationCode?: string) {
   const qr = previewQr ?? await createSmartItemQrSvg(publicId, origin, face, template.qr.style, template.qr.largerIcon);
   const { x, y, size } = template.qr;
   const placedQr = qr.replace(/^<svg([^>]*)>/, (_root, attributes: string) => {
@@ -88,9 +88,12 @@ export async function createSmartItemPrintSvg(publicId: string, origin: string, 
   const printedId = identifier && template.id
     ? `${idBox}<text x="${template.id.x}" y="${template.id.y}" text-anchor="${template.id.anchor ?? "middle"}" fill="${template.id.fill}" font-family="Arial,sans-serif" font-size="${template.id.fontSize}" font-weight="600" letter-spacing="1.2">${identifier.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</text>`
     : "";
+  const landscapeCard = template.widthMm !== undefined && template.heightMm !== undefined && template.widthMm / template.heightMm > 1.2;
+  const printedActivation = activationCode && /^\d{6}$/.test(activationCode)
+    ? `<text x="${template.width * (landscapeCard ? 0.245 : 0.5)}" y="${template.height * 0.785}" text-anchor="middle" fill="#000000" font-family="Arial,sans-serif" font-size="${Math.min(template.width * 0.045, 54)}" font-weight="700" letter-spacing="${Math.min(template.width * 0.008, 9)}">${activationCode}</text>` : "";
   const width = template.widthMm ? `${template.widthMm}mm` : template.width;
   const height = template.heightMm ? `${template.heightMm}mm` : template.height;
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${template.width} ${template.height}"><image x="0" y="0" width="${template.width}" height="${template.height}" href="data:${template.mime};base64,${template.base64}"/>${qrClear}${placedQr}${printedId}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${template.width} ${template.height}"><image x="0" y="0" width="${template.width}" height="${template.height}" href="data:${template.mime};base64,${template.base64}"/>${qrClear}${placedQr}${printedId}${printedActivation}</svg>`;
 }
 
 export async function createSmartItemPrintPng(svg: string, template: Pick<LoadedPrintArtwork, "width" | "height"> & { widthMm?: number; heightMm?: number }) {
@@ -104,12 +107,26 @@ export async function createSmartItemPrintPng(svg: string, template: Pick<Loaded
   return sharp(Buffer.from(rasterSvg), { density: 72 }).withMetadata({ density }).png().toBuffer();
 }
 
-export function createSmartItemBackSvg(activationCode: string, template: LoadedPrintTemplate) {
+export function createSmartItemBackSvg(identifier: string, template: LoadedPrintTemplate, activationCode?: string) {
   const width = template.widthMm ?? template.width;
   const height = template.heightMm ?? template.height;
-  const isShortCode = /^\d{6}$/.test(activationCode);
-  if (!isShortCode && !/^[A-F0-9]{12}$/.test(activationCode)) throw new Error("رقم الحفر غير صالح.");
-  const size = isShortCode ? 6 : 4;
-  const spacing = isShortCode ? 1 : 0.5;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#FFFFFF"/><text x="50%" y="83%" text-anchor="middle" fill="#000000" font-family="Arial,sans-serif" font-size="${size}" font-weight="700" letter-spacing="${spacing}">${activationCode}</text></svg>`;
+  if (!/^[A-F0-9]{12}$/.test(identifier)) throw new Error("رقم القطعة غير صالح.");
+  if (activationCode && !/^\d{6}$/.test(activationCode)) throw new Error("كود التفعيل غير صالح.");
+  const landscapeCard = width / height > 1.2;
+  const codeX = landscapeCard ? "24.5%" : "50%";
+  const code = activationCode
+    ? `<text x="${codeX}" y="78.5%" text-anchor="middle" fill="#000000" font-family="Arial,sans-serif" font-size="${Math.min(width * 0.065, height * 0.16)}" font-weight="700" letter-spacing="${Math.min(width * 0.01, 1.2)}">${activationCode}</text>` : "";
+  const codeCaption = activationCode
+    ? `<text x="${codeX}" y="64%" text-anchor="middle" fill="#555555" font-family="Arial,sans-serif" font-size="${Math.min(width * 0.027, height * 0.065)}">ACTIVATION CODE</text>` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#FFFFFF"/><text x="50%" y="37%" text-anchor="middle" fill="#111111" font-family="Arial,sans-serif" font-size="${Math.min(width * 0.06, height * 0.14)}" font-weight="700" letter-spacing="${Math.min(width * 0.009, 1.1)}">${identifier}</text>${codeCaption}${code}</svg>`;
+}
+
+export function createActivationPeelCoverSvg(template: LoadedPrintTemplate) {
+  const width = template.widthMm ?? template.width;
+  const height = template.heightMm ?? template.height;
+  const landscapeCard = width / height > 1.2;
+  const x = width * (landscapeCard ? 0.035 : 0.18), y = height * (landscapeCard ? 0.66 : 0.59);
+  const w = width * (landscapeCard ? 0.43 : 0.64), h = height * (landscapeCard ? 0.25 : 0.28);
+  const label = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(w * 0.08, 3)}" fill="#FFFFFF" stroke="#FB6221" stroke-width="0.7" stroke-dasharray="2 1.2"/><path d="M ${x + w * 0.78} ${y} L ${x + w} ${y} L ${x + w} ${y + h * 0.34} Z" fill="#FB6221"/><text x="${x + w * 0.49}" y="${y + h * 0.48}" text-anchor="middle" fill="#1E1E1E" font-family="Arial,sans-serif" font-size="${Math.min(w * 0.072, 3.1)}" font-weight="700">PEEL TO REVEAL</text><text x="${x + w * 0.49}" y="${y + h * 0.73}" text-anchor="middle" fill="#666666" font-family="Arial,sans-serif" font-size="${Math.min(w * 0.05, 2.1)}">ACTIVATION CODE</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}">${label}</svg>`;
 }

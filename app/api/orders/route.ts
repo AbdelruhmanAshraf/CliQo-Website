@@ -5,19 +5,35 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/lib/db";
 import { CheckoutError, getCheckoutQuote, parseCheckoutItems } from "@/lib/checkout";
 import { getLocale } from "next-intl/server";
-import {CardOrderError, createOrResumeCardOrder} from "@/lib/card-orders";
 import { createTestOrder } from "@/lib/test-checkout";
-import { publicTestCheckoutEnabled } from "@/lib/test-checkout-session";
-import {getPaymobConfig} from "@/lib/paymob";
+import { getCheckoutUser } from "@/lib/checkout-user";
 
 export const runtime = "nodejs";
 const requestKey = /^[a-f0-9]{64}$/i;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const phonePattern = /^\+[1-9][0-9]{7,14}$/;
 
+async function findOwnedOrder(keyHash: string, buyerId: string) {
+  const { rows } = await getDb().query<{ order_reference: string }>(
+    "select order_reference from public.orders where idempotency_key=$1 and buyer_user_id=$2 and payment_method='cod'",
+    [keyHash, buyerId],
+  );
+  return rows[0]?.order_reference;
+}
+
+function orderResponse(reference: string, status: 200 | 201) {
+  return NextResponse.json({ reference, statusPath: "/orders/" + reference }, {
+    status, headers: { "Cache-Control": "no-store" },
+  });
+}
+
 export async function POST(request: NextRequest) {
   const tr = await getCopy();
+  const user = await getCheckoutUser();
+  if (!user) return NextResponse.json({ error: tr("سجّل دخولك بالبريد لاستكمال الطلب.") }, { status: 401 });
   try {
+    const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? request.url).origin;
+    if (request.headers.get("origin") !== origin) return new Response(null, { status: 403 });
     const raw = await request.text();
     if (raw.length > 64000) return NextResponse.json({ error: tr("بيانات الطلب كبيرة جدًا.") }, { status: 413 });
     const body = JSON.parse(raw);
@@ -27,7 +43,7 @@ export async function POST(request: NextRequest) {
     const key = typeof body?.requestKey === "string" ? body.requestKey.toLowerCase() : "";
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const phone = typeof body?.phone === "string" ? body.phone.trim() : "";
-    const email = typeof body?.email === "string" ? body.email.trim() : "";
+    const email = user.email;
     const address = body?.address;
     const note = typeof body?.note === "string" ? body.note.trim() : "";
     if (!requestKey.test(key) || name.length < 1 || name.length > 140
@@ -40,12 +56,21 @@ export async function POST(request: NextRequest) {
         || note.length > 1000) {
       return NextResponse.json({ error: tr("راجع بيانات التواصل والعنوان.") }, { status: 400 });
     }
-    const quote = await getCheckoutQuote(items);
-    if (quote.testMode) {
-      const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? request.url).origin;
-      if (publicTestCheckoutEnabled() && request.headers.get("origin") !== origin) {
-        return new Response(null, { status: 403 });
+    const keyHash = createHash("sha256").update(key).digest("hex");
+    if (requestedMethod === "cod" && body.payment_method !== undefined && process.env.CLIQO_DATABASE_URL) {
+      const existing = await findOwnedOrder(keyHash, user.id);
+      if (existing) return orderResponse(existing, 200);
+    }
+    const quote = await getCheckoutQuote(items).catch(async error => {
+      // A simultaneous retry can see the first request's reservation before finding its order.
+      if (requestedMethod === "cod" && body.payment_method !== undefined && process.env.CLIQO_DATABASE_URL) {
+        const existing = await findOwnedOrder(keyHash, user.id);
+        if (existing) return { existing } as const;
       }
+      throw error;
+    });
+    if ("existing" in quote) return orderResponse(quote.existing, 200);
+    if (quote.testMode) {
       if (body.payment_method !== undefined) {
         return NextResponse.json({error: tr("طلب الاختبار لا يحتاج طريقة دفع.")},{status:400});
       }
@@ -62,33 +87,9 @@ export async function POST(request: NextRequest) {
       });
       return response;
     }
-    if (!quote.paymentMethods[requestedMethod]) {
+    if (requestedMethod !== "cod" || !quote.paymentMethods.cod) {
       return NextResponse.json({error: tr("طريقة الدفع دي مش متاحة حاليًا.")}, {status: 409});
     }
-    if (requestedMethod === "card") {
-      const config = getPaymobConfig();
-      if (!config) return NextResponse.json({error: tr("الدفع بالبطاقة غير جاهز حاليًا."), retryWithNewOrder: true}, {status: 503});
-      const result = await createOrResumeCardOrder({
-        requestKey: key, name, phone, email: email || null, address: {
-          governorate: address.governorate.trim(), city: address.city.trim(), street: address.street.trim(),
-        }, note: note || null, items, quote, locale: (await getLocale()) === "en" ? "en" : "ar", config,
-      });
-      if (!/^CQ-[0-9]{6,}$/.test(result.reference)) throw new Error("Card order creation returned no reference.");
-      const checkoutUrl = new URL(result.checkoutUrl);
-      if (checkoutUrl.protocol !== "https:" || !["accept.paymob.com", "oman.paymob.com", "ksa.paymob.com", "uae.paymob.com"].includes(checkoutUrl.hostname)
-          || checkoutUrl.pathname !== "/unifiedcheckout/") throw new Error("Unexpected Paymob checkout URL.");
-      const response = NextResponse.json({
-        reference: result.reference,
-        statusPath: "/orders/" + result.reference,
-        paymentUrl: checkoutUrl.toString(),
-      }, {status: result.existing ? 200 : 201, headers: {"Cache-Control": "no-store"}});
-      response.cookies.set("cliqo_order_" + result.reference, key, {
-        httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:",
-        path: "/orders/" + result.reference, maxAge: 60 * 60 * 24 * 30,
-      });
-      return response;
-    }
-    const keyHash = createHash("sha256").update(key).digest("hex");
     const client = await getDb().connect();
     let orderRows: { created_order_id: string; created_order_reference: string }[];
     try {
@@ -100,6 +101,14 @@ export async function POST(request: NextRequest) {
         [keyHash, name, phone, email || null, JSON.stringify(address), note || null, JSON.stringify(items)]
       );
       orderRows = result.rows;
+      const id = orderRows[0]?.created_order_id;
+      const owned = await client.query(
+        `update public.orders set buyer_user_id=$2
+         where id=$1 and (buyer_user_id=$2 or (buyer_user_id is null and lower(email_snapshot)=lower($3)))
+         returning id`, [id, user.id, email],
+      );
+      if (!owned.rowCount) throw new CheckoutError(tr("تعذر ربط الطلب بالحساب."), 409);
+      await client.query("select app_private.confirm_customer_cod_order($1,$2)", [id, user.id]);
       await client.query("commit");
     } catch (error) {
       await client.query("rollback").catch(() => undefined);
@@ -109,22 +118,8 @@ export async function POST(request: NextRequest) {
     }
     const reference = orderRows[0]?.created_order_reference;
     if (!reference || !/^CQ-[0-9]{6,}$/.test(reference)) throw new Error("Order creation returned no reference.");
-    const response = NextResponse.json({ reference, statusPath: "/orders/" + reference }, { status: 201, headers: { "Cache-Control": "no-store" } });
-    response.cookies.set("cliqo_order_" + reference, key, {
-      httpOnly: true, sameSite: "lax", secure: request.nextUrl.protocol === "https:",
-      path: "/orders/" + reference, maxAge: 60 * 60 * 24 * 30,
-    });
-    return response;
+    return orderResponse(reference, 201);
   } catch (error) {
-    if (error instanceof CardOrderError) {
-      if (error.code === "provider") return NextResponse.json({error: tr("تعذر بدء الدفع. حدّث المحاولة وجرّب من جديد."), retryWithNewOrder: true}, {status: 502});
-      if (error.code === "in-progress") return NextResponse.json({error: tr("طلب الدفع قيد التجهيز. انتظر لحظة ثم أعد المحاولة بنفس الصفحة.")}, {status: 409});
-      if (error.code === "already-paid") return NextResponse.json({error: tr("الطلب مدفوع بالفعل. افتح رابط المتابعة.")}, {status: 409});
-      if (error.code === "manual-review") return NextResponse.json({error: tr("وصل الدفع بعد انتهاء المهلة ويحتاج مراجعة. لا تعِد الدفع." )}, {status: 409});
-      if (error.code === "retry") return NextResponse.json({error: tr("انتهت محاولة الدفع. يمكنك بدء طلب دفع جديد.") , retryWithNewOrder: true}, {status: 409});
-      if (error.code === "closed") return NextResponse.json({error: tr("الدفع بالبطاقة غير جاهز حاليًا.")}, {status: 503});
-      return NextResponse.json({error: tr("منتج في السلة لم يعد متاحًا. راجع السلة.")}, {status: 409});
-    }
     if (error instanceof CheckoutError) return NextResponse.json({ error: tr(error.message) }, { status: error.status });
     if (error instanceof SyntaxError) return NextResponse.json({ error: tr("بيانات الطلب غير صالحة.") }, { status: 400 });
     const detail = error instanceof Error ? error.message : "";

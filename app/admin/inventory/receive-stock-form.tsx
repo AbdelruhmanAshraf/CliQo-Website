@@ -72,7 +72,7 @@ export function ReceiveStockForm({ skus, pendingBatches, legacyPendingBySku, qrT
     <button className="save-note" type="submit" disabled={pending}>{pending ? tr("جاري الحفظ…") : tr("سجّل الكمية")}</button>
     {message && <p role="status">{tr(message)}</p>}
     {activationCodes.length > 0 && <div className="activation-code-list">
-      <div><strong>{tr("أكواد التفعيل الجديدة")}</strong><small>{tr("كود التفعيل الخاص يكون داخل العبوة؛ لا تحفره على القطعة ولا تضفه لملفات المصنع أو QR أو NFC.")}</small></div>
+      <div><strong>{tr("أكواد التفعيل الجديدة")}</strong><small>{tr("اكتب كود التفعيل يدويًا على ظهر كارت الشكر. لا تضعه في QR أو NFC.")}</small></div>
       <button type="button" className="export-button" onClick={async () => {
         const value = activationCodes.map((item) => `${item.publicId}\t${qrTarget ? new URL(`/s/${item.publicId}`, qrTarget.origin).toString() : ""}\t${item.activationCode}`).join("\n");
         try { await navigator.clipboard.writeText(value); setMessage(tr("تم نسخ روابط القطع وأكواد تفعيلها.")); }
@@ -88,7 +88,7 @@ export function ReceiveStockForm({ skus, pendingBatches, legacyPendingBySku, qrT
           {qrTarget && <a className="export-button" href={`/admin/items/${item.publicId}/qr`} download>{tr(qrTarget.preview ? "نزّل QR للتجربة · SVG" : "نزّل QR للطباعة · SVG")}</a>}
         </li>;
       })}</ol>
-      <p className="activation-code-warning">{qrTarget?.preview ? tr("QR التجربة يفتح الموقع المحلي فقط. لا تطبعه على منتج للبيع.") : tr("QR وNFC يفتحان رابط CliQo الثابت. كود التفعيل الخاص يوضع داخل العبوة ولا يدخل ملفات المصنع أو QR أو NFC.")}</p>
+      <p className="activation-code-warning">{qrTarget?.preview ? tr("QR التجربة يفتح الموقع المحلي فقط. لا تطبعه على منتج للبيع.") : tr("QR وNFC يفتحان رابط CliQo الثابت. اكتب كود التفعيل يدويًا على ظهر كارت الشكر؛ لا تضفه إلى QR أو NFC.")}</p>
     </div>}
   </form>;
 }

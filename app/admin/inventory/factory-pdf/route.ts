@@ -1,9 +1,7 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import sharp from "sharp";
+import { createThankYouCard } from "@/lib/thank-you-card";
 import { requireStaff } from "@/lib/admin";
 import { activationCodeForPrint, activationHash, engravingId } from "@/lib/print-piece-identity";
-import { createImagePdf, jpegPage, makeActivationCardSvg } from "@/lib/factory-pdf";
+import { createImagePdf, jpegPage } from "@/lib/factory-pdf";
 import { createSmartItemBackSvg, createSmartItemPrintPng, createSmartItemPrintSvg, getPrintTemplate, loadPrintTemplate } from "@/lib/qr-print-layout";
 import { getSmartItemQrTarget } from "@/lib/smart-item-qr";
 import { getDb } from "@/lib/db";
@@ -55,8 +53,6 @@ export async function GET() {
   const missingCodes = rows.filter((row) => row.print_nonce === null || !row.token_hash || row.consumed_at !== null);
   if (missingCodes.length) return new Response("بعض القطع ليس لها كود تفعيل صالح محفوظ؛ راجع استلام المخزون قبل تنزيل ملف المصنع.", { status: 409 });
 
-  const arabicFont = await readFile(path.join(process.cwd(), "Fonts", "forma-djr-arabic-deck-medium.otf"));
-  const arabicFontBase64 = arabicFont.toString("base64");
   const templateCache = new Map<string, Awaited<ReturnType<typeof loadPrintTemplate>>>();
   const pages = [];
   for (const row of rows) {
@@ -76,9 +72,8 @@ export async function GET() {
     const heightMm = template.heightMm ?? loaded.height * 25.4 / 300;
     pages.push(await jpegPage(productPng, widthMm, heightMm));
     pages.push(await jpegPage(backPng, widthMm, heightMm));
-    const cardSvg = await makeActivationCardSvg({ activationCode, shortId, publicId: row.public_id, productName: row.display_name, skuCode: row.sku_code, arabicFontBase64 });
-    const cardPng = await sharp(Buffer.from(cardSvg), { density: 300 }).png().toBuffer();
-    pages.push(await jpegPage(cardPng, 85.6, 54));
+    const card = await createThankYouCard(shortId, activationCode);
+    pages.push(await jpegPage(card.front, 85, 55), await jpegPage(card.back, 85, 55));
   }
 
   const pdf = createImagePdf(pages);

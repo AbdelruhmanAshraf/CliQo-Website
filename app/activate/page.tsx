@@ -32,8 +32,8 @@ export default async function ActivatePage({ searchParams }: { searchParams: Pro
           <div className={styles.mark}>{publicId ? <LuKeyRound aria-hidden="true" /> : <LuScanLine aria-hidden="true" />}</div>
           <h1>{tr(publicId ? "اربط القطعة بحسابك" : "خلّي قطعتك تشتغل")}</h1>
           <p>{tr(!configured ? "التفعيل هيتاح بعد ربط قاعدة البيانات." : publicId
-            ? "هتلاقي كود التفعيل على البطاقة جوه العبوة. اكتبه هنا عشان تضيف القطعة لحسابك."
-            : "معاك قطعة CliQo؟ افتح رابطها من الـQR أو الـNFC، وبعدها فعّلها بالكود اللي جوه العبوة.")}</p>
+            ? "هتلاقي كود التفعيل على ظهر كارت الشكر. اكتبه هنا عشان تضيف القطعة لحسابك."
+            : "معاك قطعة CliQo؟ افتح رابطها من الـQR أو الـNFC، وبعدها اكتب الكود من على ظهر كارت الشكر.")}</p>
         </header>
         {configured && (publicId ? <ActivationForm publicId={publicId} /> : <>
           <div className={styles.methods}>

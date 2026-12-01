@@ -75,10 +75,10 @@ export default async function AdminSalesReadinessPage({ searchParams }: PageProp
       : config?.card_gateway_ready ? tr("إعداد Paymob تغيّر؛ أعد الاختبار") : tr("غير مربوطة");
   const emailReady = Boolean(config?.transactional_email_ready && activeEmailFingerprint
     && config.transactional_email_fingerprint === activeEmailFingerprint);
-  const paymentReady = Boolean((config?.cod_enabled && config.carrier_integration_ready)
+  const paymentReady = Boolean(config?.cod_enabled
     || (config?.card_enabled && cardGatewayReady));
-  const canOpenSales = Boolean(config?.carrier_integration_ready && paymentReady
-    && config.policies_approved && config.support_channel_ready && emailReady && inventory.available_skus > 0);
+  const canOpenSales = Boolean(config?.carrier_name && config.shipping_minor !== null && paymentReady
+    && emailReady && inventory.available_skus > 0);
   const shippingLabel = config?.shipping_minor === null || config?.shipping_minor === undefined
     ? "غير محددة"
     : `${(config.shipping_minor / 100).toLocaleString(tr.numberLocale, { minimumFractionDigits: 2 })} ج.م`;
@@ -197,7 +197,7 @@ export default async function AdminSalesReadinessPage({ searchParams }: PageProp
             <div><strong>{tr("السياسات منشورة ومراجعة")}</strong><small>{tr("لا تتغير هذه الحالة يدويًا؛ تُفتح بعد نشر السياسات الأربع بالعربية والإنجليزية.")} <Link href="/admin/policies">{tr("إدارة صفحات السياسات")}</Link></small></div>
           </div>
           <label><input type="checkbox" name="support_channel_ready" defaultChecked={Boolean(config?.support_channel_ready)} disabled={!config?.support_email && !config?.support_whatsapp && !config?.support_channel_ready} /><span><strong>{tr("قناة الدعم مختبرة وجاهزة")}</strong><small>{tr("احفظ بريدًا أو رقم واتساب أولًا، اختبر استقباله، ثم فعّل الجاهزية. تغيير بيانات التواصل يلغيها ويقفل البيع.")}</small></span></label>
-          <label className={styles.salesToggle}><input type="checkbox" name="sales_enabled" defaultChecked={Boolean(config?.sales_enabled && emailReady)} disabled={!canOpenSales && !(config?.sales_enabled && emailReady)} /><span><strong>{tr("فتح استقبال الطلبات")}</strong><small>{tr("لا يفتح المتجر قبل جاهزية الشحن والدفع والسياسات والدعم والبريد والمخزون.")}</small></span></label>
+          <label className={styles.salesToggle}><input type="checkbox" name="sales_enabled" defaultChecked={Boolean(config?.sales_enabled && emailReady)} disabled={!canOpenSales && !(config?.sales_enabled && emailReady)} /><span><strong>{tr("فتح استقبال الطلبات")}</strong><small>{tr("يتطلب طريقة دفع ورسوم شحن والبريد ومخزونًا متاحًا. راجع السياسات وقناة الدعم قبل استقبال العملاء.")}</small></span></label>
         </div>
         <label className={styles.reason}>{tr("سبب التغيير")}<input name="change_reason" minLength={3} maxLength={500} required placeholder={tr("اكتب سبب التعديل ليتسجل في سجل الإدارة.")} /></label>
         <div className={styles.formFooter}><p>{tr("إعدادات قابلة للتعديل من حساب المالك فقط. لا تحفظ مفاتيح أو بيانات دخول هنا.")}</p><button type="submit">{tr("حفظ إعدادات البيع")}</button></div>

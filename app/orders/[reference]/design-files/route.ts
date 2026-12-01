@@ -1,3 +1,4 @@
+import { getCheckoutUser } from "@/lib/checkout-user";
 
 import {getCopy} from "@/i18n/server";
 import {randomUUID} from "node:crypto";
@@ -21,8 +22,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const tr = await getCopy();
   const { reference } = await params;
   if (!referencePattern.test(reference)) return NextResponse.json({ error: tr("رابط الطلب غير صالح.") }, { status: 400 });
+  const user = await getCheckoutUser();
   const accessCookie = request.cookies.get("cliqo_order_" + reference)?.value ?? "";
-  if (!accessCookie) return NextResponse.json({ error: tr("افتح رابط متابعة الطلب الأصلي لرفع الملف.") }, { status: 401 });
+  if (!user && !accessCookie) return NextResponse.json({ error: tr("افتح رابط متابعة الطلب الأصلي لرفع الملف.") }, { status: 401 });
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > maxBytes + 128 * 1024) return NextResponse.json({ error: tr("حجم الملف أكبر من ٥ ميجابايت.") }, { status: 413 });
 
@@ -39,21 +41,24 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const { rows } = await getDb().query<{
       order_id: string; line_id: string; order_state: string; line_state: string;
-      design_tier: string | null; tracking_token_hash: string;
+      design_tier: string | null; tracking_token_hash: string; buyer_user_id: string | null;
     }>(
       "select o.id as order_id,l.id as line_id,o.state as order_state,l.state as line_state," +
-      "l.options_snapshot->>'design' as design_tier,o.tracking_token_hash " +
+      "l.options_snapshot->>'design' as design_tier,o.tracking_token_hash,o.buyer_user_id " +
       "from public.orders o join public.order_lines l on l.order_id=o.id " +
       "where o.order_reference=$1 and l.id=$2",
       [reference, orderLineId],
     );
     const orderLine = rows[0];
     if (!orderLine) return NextResponse.json({ error: tr("الطلب أو البند غير موجود.") }, { status: 404 });
-    if (!isOrderAccessCookieValid(reference, accessCookie, orderLine.tracking_token_hash)) {
+    const authorized = orderLine.buyer_user_id
+      ? orderLine.buyer_user_id === user?.id
+      : isOrderAccessCookieValid(reference, accessCookie, orderLine.tracking_token_hash);
+    if (!authorized) {
       return NextResponse.json({error: tr("افتح رابط متابعة الطلب الأصلي لرفع الملف.")}, {status: 401});
     }
     if (!(["T1", "T2"].includes(orderLine.design_tier ?? ""))) return NextResponse.json({ error: tr("هذا البند لا يحتاج ملف تصميم.") }, { status: 400 });
-    if (["cancelled", "returned", "shipped", "delivered"].includes(orderLine.order_state)
+    if (["cancelled", "returned", "shipped", "out_for_delivery", "delivered"].includes(orderLine.order_state)
         || orderLine.line_state !== "awaiting_design") {
       return NextResponse.json({ error: tr("انتهت فترة استلام ملفات التصميم لهذا الطلب.") }, { status: 409 });
     }
@@ -81,7 +86,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           "select count(*)::int as count from public.order_files where order_line_id=$1", [orderLineId],
         );
         const closed = !current || current.line_state !== "awaiting_design"
-          || ["cancelled", "returned", "shipped", "delivered"].includes(current.order_state);
+          || ["cancelled", "returned", "shipped", "out_for_delivery", "delivered"].includes(current.order_state);
         const full = (count.rows[0]?.count ?? 0) >= 3;
         if (closed || full) {
           await db.query("rollback");

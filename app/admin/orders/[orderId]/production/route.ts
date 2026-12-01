@@ -1,7 +1,8 @@
+import { createThankYouCard } from "@/lib/thank-you-card";
 import { strToU8, zipSync } from "fflate";
 import { requireStaff } from "@/lib/admin";
 import { getDb } from "@/lib/db";
-import { engravingId } from "@/lib/print-piece-identity";
+import { activationCodeForPrint, activationHash, engravingId } from "@/lib/print-piece-identity";
 import {
   createPrintArtworkSvg, createSmartItemBackSvg, createSmartItemPrintPng, createSmartItemPrintSvg,
   getPrintTemplate, loadPrintArtwork, loadPrintTemplate,
@@ -54,8 +55,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
   )).rows : [];
   if (line.tier === "T1" && !attachments.length) return reply("استنى رفع ملف تصميم العميل الأول.", 409);
 
-  const units = designRequest ? [] : (await db.query<{ public_id: string }>(
-    "select public_id::text from public.smart_items where order_line_id=$1 and state<>'disabled' order by created_at,id",
+  const units = designRequest ? [] : (await db.query<{ public_id: string; token_hash: string | null; print_nonce: string | null }>(
+    `select i.public_id::text,t.token_hash,t.print_nonce from public.smart_items i
+     left join public.smart_item_activation_tokens t on t.smart_item_id=i.id
+     where i.order_line_id=$1 and i.state<>'disabled' order by i.created_at,i.id`,
     [lineId],
   )).rows;
   if (!designRequest && units.length !== line.quantity) return reply("المخزون لم يخصص كل قطع هذا البند.", 409);
@@ -102,8 +105,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
     const readyTemplate = !isCustom && template ? await loadPrintTemplate(template) : null;
     const frontArtwork = readyTemplate?.frontFile
       ? await loadPrintArtwork(readyTemplate.frontFile, readyTemplate.widthMm ?? 0, readyTemplate.heightMm ?? 0) : null;
-    for (const { public_id: id } of units) {
+    for (const unit of units) {
+      const id = unit.public_id;
       const shortId = engravingId(id);
+      let activationCode: string | undefined;
+      if (unit.print_nonce !== null) {
+        const candidate = activationCodeForPrint(id, Number(unit.print_nonce));
+        if (unit.token_hash !== activationHash(candidate)) return reply("كود التفعيل لا يطابق سجل القطعة. لم يتم إنشاء الملف.", 409);
+        activationCode = candidate;
+      }
+      if (!activationCode) return reply("كود التفعيل غير جاهز لهذه القطعة. لم يتم إنشاء الملف.", 409);
       const qr = await createSmartItemQrSvg(id, target.origin, line.face, template?.qr.style, template?.qr.largerIcon);
       files[`units/${shortId}/qr.svg`] = strToU8(qr);
       if (readyTemplate) {
@@ -119,6 +130,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
         files[`units/${shortId}/back.svg`] = strToU8(back);
         files[`units/${shortId}/back.png`] = backPng;
       }
+      const card = await createThankYouCard(shortId, activationCode);
+      files[`units/${shortId}/thank-you-front.png`] = card.front;
+      files[`units/${shortId}/thank-you-back.png`] = card.back;
       manifest.push(`${id}\t${shortId}\t${target.origin}/s/${id}`);
     }
     files["units.tsv"] = strToU8(manifest.join("\n"));

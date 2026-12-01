@@ -24,6 +24,8 @@ export async function changeOrderStatus(id: string, status: OrderStatus, previou
   if (error || !data) return { ok: false, message: tr("تعذر نقل الطلب. راجع حالته والمخزون.") };
   revalidatePath("/admin/orders");
   revalidatePath("/cliqo-control/orders");
+  revalidatePath("/dashboard");
+  revalidatePath("/cliqo-control/orders/" + id + "/shipping");
   return { ok: true, message: tr("تم تحديث حالة الطلب.") };
 }
 

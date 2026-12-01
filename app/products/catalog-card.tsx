@@ -37,13 +37,17 @@ export function CatalogCard({ product, designs, skus, ar, testMode = false, rela
   const discount = compare && price !== undefined && compare > price * 100
     ? Math.floor((1 - price * 100 / compare) * 100 + 1e-9)
     : 0;
-  const stock = eligible.reduce((total, sku) => total + sku.available, 0);
   const onlySku = !related && eligible.length === 1 ? eligible[0] : undefined;
   const skuDesign = onlySku && (designs.find(item => (!onlySku.options.face || item.face === onlySku.options.face)
     && (!onlySku.options.variant || item.variant === onlySku.options.variant)) ?? design);
   const number = new Intl.NumberFormat(ar ? 'ar-EG' : 'en-EG');
   const format = (amount: number) => `${number.format(amount)} ${t('ج.م', 'EGP')}`;
-  const stockMessage = stock === 1 ? t('آخر قطعة', 'Last one') : stock === 2 ? t('آخر قطعتين', '2 left') : t('آخر ٣ قطع', '3 left');
+  // A count for one finish would misrepresent a card containing several finishes.
+  const lowStockSku = !testMode && eligible.length === 1
+    && eligible[0].lowStockBadgeEnabled && eligible[0].available > 0
+    && eligible[0].available <= eligible[0].lowStockBadgeThreshold ? eligible[0] : undefined;
+  const stockMessage = lowStockSku?.available === 1 ? t('آخر قطعة', 'Last one')
+    : lowStockSku ? t(`متبقي ${lowStockSku.available} فقط`, `Only ${lowStockSku.available} left`) : '';
   const href = `/products/${product.slug}${design && !related ? `?design=${encodeURIComponent(design.id)}` : ''}`;
   const Heading = related ? 'h3' : 'h2';
 
@@ -53,6 +57,7 @@ export function CatalogCard({ product, designs, skus, ar, testMode = false, rela
         <div className="shop-card-photo">
           {image && <Image src={image} alt="" fill sizes="(max-width: 700px) 48vw, (max-width: 1020px) 32vw, 24vw" unoptimized={image.startsWith('http')} />}
           {discount > 0 && <span className="shop-card-discount" dir="auto">{t(`خصم ${number.format(discount)}٪`, `${discount}% off`)}</span>}
+          {stockMessage && <span className="shop-card-stock-badge">{stockMessage}</span>}
         </div>
         <div className="shop-card-body">
           <Heading>{title}</Heading>
@@ -68,7 +73,7 @@ export function CatalogCard({ product, designs, skus, ar, testMode = false, rela
         </div>
       </Link>
       <div className="shop-card-actions">
-        <span>{!testMode && stock > 0 && stock <= 3 ? stockMessage : ''}</span>
+        <span />
         {onlySku ? (
           <CartAddButton variant="compact" skuId={onlySku.id} slug={product.slug} name={onlySku.displayName} priceEgp={onlySku.priceEgp}
             choices={skuDesign ? [skuDesign.nameAr, onlySku.options.variant ?? skuDesign.variant, 'T0'] : ['T0']}

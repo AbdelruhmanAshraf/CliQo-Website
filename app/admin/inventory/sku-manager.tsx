@@ -7,8 +7,7 @@ import { snapshotLabel } from "@/i18n/catalog";
 import Link from 'next/link';
 import {catalogDesigns} from '@/lib/catalog-designs';
 import { productPhotos } from "@/lib/product-photos";
-import { PrintBatchForm } from "./print-batch-form";
-import { createCoreProductSkus, createSkuDraft, deleteSku, setPlannedQuantity, updateSkuApprovals, updateSkuDetails } from "./actions";
+import { createCoreProductSkus, createProductFamily, createSkuDraft, deleteSku, updateSkuApprovals, updateSkuDetails, updateSkuStockBadge } from "./actions";
 
 const faceNames: Record<string, string> = {
   default: "Standard",
@@ -33,16 +32,14 @@ type Family = { id: string; family_key: string; name_ar: string; name_en: string
 type Sku = { id: string; product_family_id: string; sku_code: string; display_name: string;
   options: Record<string, string>; state: string; price_minor: number | null;
   price_approved: boolean; sample_approved: boolean; fulfillment_approved: boolean;
-  hasNfcQr: boolean;
-  inventoryImage?: string;
-  printTemplateFile?: string; printTemplatePreview?: string; printTemplateLabel?: string; printPreviewHasQr?: boolean; printTemplateRetired?: boolean;
-  printBatches?: { batchId: string; quantity: number; createdAt: string }[] };
+  low_stock_badge_enabled: boolean; low_stock_badge_threshold: number;
+  hasNfcQr: boolean; inventoryImage?: string };
 type StockSku = Sku & {onHand?:number;reserved?:number};
 
 type ActionResult = { ok: boolean; message: string };
 
-export function SkuManager({ families, skus, plannedBySku }: {
-  families: Family[]; skus: StockSku[]; plannedBySku: Record<string, number>;
+export function SkuManager({ families, skus }: {
+  families: Family[]; skus: StockSku[];
 }) {
   const tr = useCopy();
   const router = useRouter();
@@ -84,6 +81,21 @@ export function SkuManager({ families, skus, plannedBySku }: {
       return result;
     });
   }
+  function createFamily(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    run(async () => {
+      const result = await createProductFamily({
+        key: String(data.get("familyKey") ?? ""),
+        nameAr: String(data.get("familyNameAr") ?? ""),
+        nameEn: String(data.get("familyNameEn") ?? ""),
+        hasNfcQr: data.get("hasNfcQr") === "on",
+      });
+      if (result.ok) form.reset();
+      return result;
+    });
+  }
   return <section className="sku-management" aria-labelledby="sku-management-title">
     <div className="sku-management-heading"><div><h2 id="sku-management-title">{tr("الأصناف حسب نوع القطعة")}</h2>
       <p>{tr("افتح النوع، ثم اختار الصنف لتعديل سعره أو بياناته أو تجهيز QR.")}</p></div></div>
@@ -95,10 +107,22 @@ export function SkuManager({ families, skus, plannedBySku }: {
       {supported.map((item,index)=>{const familySkus=skus.filter(sku=>sku.product_family_id===item.id);
         const total=familySkus.reduce((sum,sku)=>sum+Math.max(0,(sku.onHand??0)-(sku.reserved??0)),0);
         return <details className="inventory-family" name="inventory-family" key={item.id} onToggle={event=>{if(event.currentTarget.open)selectFamily(item.id);}}><summary><img src={familyImages[item.family_key] ?? familyImages.stand} alt=""/><span><strong>{tr.locale==='en'?item.name_en:item.name_ar}</strong><small>{familySkus.length} {tr("أصناف")} · {total} {tr("قطعة بالمخزون")}</small></span><b aria-hidden="true">⌄</b></summary><div className="inventory-family-body">
-          {familySkus.map(sku=><SkuCard key={sku.id} sku={sku} family={item} families={supported} planned={plannedBySku[sku.id]??0} pending={pending} run={run}/>) }
+          {familySkus.map(sku=><SkuCard key={sku.id} sku={sku} family={item} families={supported} pending={pending} run={run}/>) }
           {!familySkus.length&&<p className="inventory-empty-category">{tr("مفيش صنف في النوع ده. أضفه من النموذج أدناه.")}</p>}
         </div></details>;})}
     </div>
+    <details className="sku-create-details"><summary><span className="inventory-create-icon">＋</span><span><strong>{tr("إضافة فئة منتج")}</strong><small>{tr("أنشئ نوعًا جديدًا، ثم أضف نسخه من النموذج التالي.")}</small></span><span className="inventory-create-action">{tr("ابدأ")}</span></summary>
+      <form className="stock-receipt-form sku-create-form" onSubmit={createFamily}>
+        <fieldset className="sku-create-controls" disabled={!hydrated || pending}>
+          <label>{tr("معرف الفئة بالإنجليزية")}<input name="familyKey" required minLength={2} maxLength={40} pattern="[a-z0-9-]+" placeholder="smart-keychain" dir="ltr" /></label>
+          <label>{tr("اسم الفئة بالعربية")}<input name="familyNameAr" required minLength={2} maxLength={100} /></label>
+          <label>{tr("اسم الفئة بالإنجليزية")}<input name="familyNameEn" required minLength={2} maxLength={100} dir="ltr" /></label>
+          <label className="sku-check"><input name="hasNfcQr" type="checkbox" defaultChecked />{tr("يحتوي QR وNFC لكل قطعة")}</label>
+          <small>{tr("تبدأ الفئة مخفية عن المتجر. الفئات الذكية تحتاج قالب طباعة مربوطًا قبل إنشاء طلبية تصنيع.")}</small>
+          <button className="save-note" type="submit">{tr("أنشئ الفئة")}</button>
+        </fieldset>
+      </form>
+    </details>
     <details id="create-product" className="sku-create-details" open={!skus.length}><summary><span className="inventory-create-icon">＋</span><span><strong>{tr("إضافة نسخة منتج")}</strong><small>{tr("أضف صنفًا جديدًا من غير سعر؛ تقدر تحدده بعدين.")}</small></span><span className="inventory-create-action">{tr("ابدأ")}</span></summary>
       <form className="stock-receipt-form sku-create-form" onSubmit={create}>
         <div className="sku-create-visual"><img src={familyImages[family?.family_key ?? ""] ?? familyImages.stand} alt=""/><span>{tr("معاينة فئة المنتج")}</span></div>
@@ -124,8 +148,8 @@ export function SkuManager({ families, skus, plannedBySku }: {
   </section>;
 }
 
-function SkuCard({ sku, family, families, planned, pending, run }: {
-  sku: StockSku; family: Family | undefined; families: Family[]; planned: number; pending: boolean;
+function SkuCard({ sku, family, families, pending, run }: {
+  sku: StockSku; family: Family | undefined; families: Family[]; pending: boolean;
   run: (work: () => Promise<ActionResult>) => void;
 }) {
   const tr = useCopy();
@@ -150,18 +174,16 @@ function SkuCard({ sku, family, families, planned, pending, run }: {
       priceApproved: data.get("priceApproved") === "on", sampleApproved: data.get("sampleApproved") === "on",
       fulfillmentApproved: data.get("fulfillmentApproved") === "on" }));
   }
-  function savePlan(event: FormEvent<HTMLFormElement>) {
+  function saveStockBadge(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget);
-    const target = Number(data.get("target"));
-    if (target < planned && !window.confirm(tr("تقليل الكمية المخططة يوقف IDs الملغاة نهائيًا. تكمّل؟"))) return;
-    run(() => setPlannedQuantity(sku.id, target));
+    run(() => updateSkuStockBadge({ skuId: sku.id, enabled: data.get("lowStockEnabled") === "on",
+      threshold: Number(data.get("lowStockThreshold")) }));
   }
   return <details className="inventory-sku-card">
     <summary><img className="inventory-sku-thumb" src={sku.inventoryImage ?? familyImages[family?.family_key ?? ""] ?? familyImages.stand} alt=""/><span className="inventory-sku-title"><strong>{snapshotLabel(tr, sku.display_name)}</strong><small>{sku.sku_code} · {faceNames[sku.options?.face] ?? sku.options?.face} · {sku.options?.variant}</small></span>
-      <span className="inventory-sku-stats"><b>{Math.max(0,(sku.onHand??0)-(sku.reserved??0))} {tr("بالمخزون")}</b><b>{approved ? tr("معتمد") : tr("قيد التجهيز")}</b></span></summary>
+      <span className="inventory-sku-stats"><b>{Math.max(0,(sku.onHand??0)-(sku.reserved??0))} {tr("بالمخزون")}</b><b>{Math.max(0,(sku.onHand??0)-(sku.reserved??0)) === 0 ? tr("نفد المخزون") : approved ? tr("معتمد") : tr("قيد التجهيز")}</b></span></summary>
     <div className="inventory-sku-body">
       {designHref&&<Link className="export-button inventory-design-link" href={designHref}>{tr("تعديل صفحة التصميم والصور")}</Link>}
-      {sku.printTemplateFile && <PrintBatchForm skuId={sku.id} templateFile={sku.printTemplatePreview ?? sku.printTemplateFile} templateLabel={sku.printTemplateLabel ?? sku.display_name} previewHasQr={sku.printPreviewHasQr ?? true} retired={sku.printTemplateRetired} recent={sku.printBatches ?? []} />}
       <form className="inventory-edit-form" onSubmit={saveDetails}>
         <h3>{tr("بيانات الصنف")}</h3>
         <label>{tr("اسم النسخة")}<input name="displayName" required minLength={2} maxLength={120} defaultValue={sku.display_name} /></label>
@@ -188,21 +210,14 @@ function SkuCard({ sku, family, families, planned, pending, run }: {
         <label className="sku-check"><input name="fulfillmentApproved" type="checkbox" defaultChecked={sku.fulfillment_approved} />{tr("التجهيز والتغليف معتمدان")}</label>
         <button className="export-button" type="submit" disabled={pending}>{tr("حفظ السعر والاعتمادات")}</button>
       </form>
-      {sku.hasNfcQr && !sku.printTemplateFile && <form className="inventory-edit-form inventory-plan-form" onSubmit={savePlan}>
-        <h3>{tr("دفعة التصنيع وQR")}</h3>
-        <p>{tr("العدد هنا خطة تصنيع. كل قطعة تأخذ ID وQR مختلفين، ولا تزيد الكمية المتاحة للبيع حتى الاستلام.")}</p>
-        <p className="inventory-print-pending">{tr("قالب الوجه والظهر غير مربوط لهذا التصميم بعد؛ يمكن تنزيل QR والمعرّفات، والطباعة المركبة تنتظر ملفين نهائيين بمقاس البطاقة.")}</p>
-        <label>{tr("القطع المخططة ولم تُستلم")}<input name="target" type="number" min={0} max={200} step={1} defaultValue={planned} key={planned} /></label>
-        <button className="save-note" type="submit" disabled={pending}>{tr("حفظ الخطة وتجهيز QR")}</button>
-        <a className="export-button" href={`/admin/items/qr-batch?sku=${sku.id}`}>{tr("نزّل QR لكل قطع الصنف")}</a>
-        <a className="export-button" href={`/admin/items/print-manifest?sku=${sku.id}`}>{tr("نزّل كشف ID والروابط")}</a>
-      </form>}
+      <form className="inventory-edit-form inventory-stock-badge-form" onSubmit={saveStockBadge}>
+        <h3>{tr("شارة الكمية المحدودة في المتجر")}</h3>
+        <label className="sku-check"><input name="lowStockEnabled" type="checkbox" defaultChecked={sku.low_stock_badge_enabled} />{tr("أظهر الشارة عند قرب نفاد المخزون")}</label>
+        <label>{tr("أظهرها عند وصول المتاح إلى")}<input name="lowStockThreshold" type="number" min={1} max={50} defaultValue={sku.low_stock_badge_threshold} /></label>
+        <small>{tr("العميل يرى «آخر قطعة» أو عددًا حقيقيًا متبقيًا، ولا يرى رصيد المخزون الكامل.")}</small>
+        <button className="export-button" type="submit" disabled={pending}>{tr("حفظ الشارة")}</button>
+      </form>
       {!sku.hasNfcQr && <div className="inventory-edit-form inventory-plan-form"><h3>{tr("صنف مادي بدون QR")}</h3><p>{tr("تقدر تسجل الاستلام والخصم من المخزون. تجهيز QR والتفعيل غير مطبق على هذه الفئة.")}</p></div>}
-      {sku.printTemplateFile && planned > 0 && <div className="inventory-edit-form inventory-plan-form">
-        <p>{tr("قطع مخططة ولم تُستلم")}: {planned}</p>
-        <a className="export-button" href={`/admin/items/qr-batch?sku=${sku.id}`}>{tr("نزّل QR لكل قطع الصنف")}</a>
-        <a className="export-button" href={`/admin/items/print-manifest?sku=${sku.id}`}>{tr("نزّل كشف ID والروابط")}</a>
-      </div>}
       <button className="inventory-delete-button" type="button" disabled={pending} onClick={() => {
         if (window.confirm(tr("تأكيد حذف SKU؟ لا يمكن حذف صنف عليه مخزون أو طلبات أو قطع مسجلة."))) run(() => deleteSku(sku.id));
       }}>{tr("حذف SKU")}</button>

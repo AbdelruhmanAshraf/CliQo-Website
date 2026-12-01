@@ -25,7 +25,7 @@ const familyFaces:Record<string,Record<string,string[]>>={
 type Result = { ok: boolean; message: string };
 
 export async function preparePrintBatch(skuId: string, quantity: number, batchId: string): Promise<Result & { publicIds?: string[]; batchId?: string }> {
-  await requireStaff(["owner"]);
+  const { staff } = await requireStaff(["owner"]);
   if (!uuid.test(skuId) || !uuid.test(batchId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
     return { ok: false, message: "اكتب كمية من ١ إلى ٥٠ قطعة." };
   }
@@ -40,10 +40,11 @@ export async function preparePrintBatch(skuId: string, quantity: number, batchId
     if (template.retired) return { ok: false, message: "التصميم القديم متاح للدفعات السابقة فقط." };
     await loadPrintTemplate(template);
     if (template.frontFile) await loadPrintArtwork(template.frontFile, template.widthMm ?? 0, template.heightMm ?? 0);
-    const publicIds = await reservePrintBatch(skuId, quantity, batchId);
+    const publicIds = await reservePrintBatch(skuId, quantity, batchId, staff.user_id);
     revalidatePath("/admin/inventory");
     revalidatePath("/admin/items");
-    return { ok: true, message: `تم تجهيز ${publicIds.length} قطعة للطباعة. المخزون المتاح للبيع لم يتغير.`, publicIds, batchId };
+    revalidatePath("/products");
+    return { ok: true, message: `تم حفظ ${publicIds.length} قطعة وإضافتها للمخزون فورًا.`, publicIds, batchId };
   } catch {
     return { ok: false, message: "تعذر تجهيز الدفعة. أعد المحاولة بنفس الطلب؛ لن تتكرر القطع." };
   }
@@ -52,7 +53,7 @@ export async function preparePrintBatch(skuId: string, quantity: number, batchId
 export async function prepareBulkPrintBatch(batchId: string, requested: Array<{ skuId: string; quantity: number }>): Promise<Result & { batchId?: string; quantity?: number }> {
   const tr = await getCopy();
   const pick = (ar: string, en: string) => tr.locale === "ar" ? ar : en;
-  await requireStaff(["owner"]);
+  const { staff } = await requireStaff(["owner"]);
   if (!uuid.test(batchId) || !Array.isArray(requested) || requested.length < 1 || requested.length > 20
       || requested.some((line) => !line || typeof line !== "object")) {
     return { ok: false, message: pick("اختار صنفًا واحدًا على الأقل.", "Choose at least one SKU.") };
@@ -61,7 +62,7 @@ export async function prepareBulkPrintBatch(batchId: string, requested: Array<{ 
     .filter((line) => Number.isInteger(line.quantity) && line.quantity > 0);
   const skuIds = cleaned.map((line) => line.skuId);
   const total = cleaned.reduce((sum, line) => sum + line.quantity, 0);
-  if (cleaned.length !== requested.filter((line) => Number.isInteger(line.quantity) && line.quantity > 0).length
+  if (cleaned.length !== requested.length
     || skuIds.some((id) => !uuid.test(id)) || new Set(skuIds).size !== skuIds.length || total < 1 || total > 50
     || cleaned.some((line) => line.quantity > 50)) {
     return { ok: false, message: pick("الحد الأقصى ٥٠ قطعة في الطلبية، من ٢٠ صنفًا بحد أقصى.", "Limit this production batch to 50 units and 20 SKUs.") };
@@ -79,13 +80,11 @@ export async function prepareBulkPrintBatch(batchId: string, requested: Array<{ 
     for (const line of sorted) {
       const sku = skuMap.get(line.skuId);
       const template = sku && getPrintTemplate(sku.family_key, sku.options.face, sku.options.variant, sku.options.design);
-      if (!sku?.has_nfc_qr || sku.checkout_test || sku.state === "paused" || template?.retired) {
-        return { ok: false, message: pick("أحد الأصناف لا يملك قالب طباعة حاليًا.", "A selected SKU has no active print template.") };
+      if (!sku?.has_nfc_qr || sku.checkout_test || sku.state === "paused" || !template || template.retired) {
+        return { ok: false, message: pick("أحد الأصناف يحتاج ربط قالب طباعة قبل إنشاء طلبية له.", "A selected SKU needs an active print template before ordering.") };
       }
-      if (template) {
-        await loadPrintTemplate(template);
-        if (template.frontFile) await loadPrintArtwork(template.frontFile, template.widthMm ?? 0, template.heightMm ?? 0);
-      }
+      await loadPrintTemplate(template);
+      if (template.frontFile) await loadPrintArtwork(template.frontFile, template.widthMm ?? 0, template.heightMm ?? 0);
     }
     await client.query("begin");
     await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [batchId]);
@@ -97,12 +96,12 @@ export async function prepareBulkPrintBatch(batchId: string, requested: Array<{ 
       const matches = recorded.size === cleaned.length && cleaned.every((line) => recorded.get(line.skuId) === line.quantity);
       if (!matches) throw new Error("batch already used");
       await client.query("commit");
-      return { ok: true, batchId, quantity: total, message: pick("الطلبية محفوظة بالفعل بنفس الأصناف والكميات.", "This batch is already saved with the same SKUs and quantities.") };
+      return { ok: true, batchId, quantity: total, message: pick("الطلبية محفوظة بالفعل بنفس الأصناف والكميات.", "This production order already exists with the same SKUs and quantities.") };
     }
     for (const line of sorted) {
       const created = await client.query<{ id: string; public_id: string }>(
-        "insert into public.smart_items(sku_id,state,production_planned_at,production_batch_id) " +
-        "select $1,'unassigned',now(),$3 from generate_series(1,$2) returning id::text,public_id::text",
+        "insert into public.smart_items(sku_id,state,production_planned_at,production_batch_id,production_stocked_at) " +
+        "select $1,'ready',now(),$3,now() from generate_series(1,$2) returning id::text,public_id::text",
         [line.skuId, line.quantity, batchId],
       );
       for (const item of created.rows) {
@@ -112,11 +111,20 @@ export async function prepareBulkPrintBatch(batchId: string, requested: Array<{ 
           [item.id, issued.tokenHash, issued.nonce],
         );
       }
+      await client.query(
+        `insert into public.inventory_balances(sku_id,on_hand,reserved) values($1,$2,0)
+         on conflict(sku_id) do update set on_hand=public.inventory_balances.on_hand+excluded.on_hand`, [line.skuId, line.quantity],
+      );
+      await client.query(
+        `insert into public.inventory_movements(sku_id,kind,quantity,reason,created_by)
+         values($1,'received',$2,$3,$4)`, [line.skuId, line.quantity, `Production order ${batchId}`, staff.user_id],
+      );
     }
     await client.query("commit");
     revalidatePath("/cliqo-control/inventory");
     revalidatePath("/cliqo-control/items");
-    return { ok: true, batchId, quantity: total, message: pick("تم حفظ طلبية التصنيع وتجهيز QR مستقل لكل قطعة.", "Production order saved with a unique QR for every unit.") };
+    revalidatePath("/products");
+    return { ok: true, batchId, quantity: total, message: pick("تم حفظ الطلبية وإضافة القطع للمخزون فورًا، ولكل قطعة QR مستقل.", "Production order saved; units are in stock now, each with a unique QR.") };
   } catch {
     await client.query("rollback").catch(() => undefined);
     return { ok: false, message: pick("تعذر حفظ الطلبية. لم يتغير المخزون.", "Could not save the production order. Inventory was not changed.") };
@@ -224,6 +232,34 @@ export async function createCoreProductSkus(): Promise<Result> {
     await client.query("rollback").catch(() => undefined);
     return { ok: false, message: tr("تعذر تجهيز قائمة المنتجات.") };
   } finally { client.release(); }
+}
+
+export async function createProductFamily(input: {
+  key: string; nameAr: string; nameEn: string; hasNfcQr: boolean;
+}): Promise<Result> {
+  const tr = await getCopy();
+  const key = input.key.trim().toLowerCase();
+  const nameAr = input.nameAr.trim();
+  const nameEn = input.nameEn.trim();
+  if (!/^[a-z0-9-]{2,40}$/.test(key) || nameAr.length < 2 || nameAr.length > 100
+    || nameEn.length < 2 || nameEn.length > 100 || typeof input.hasNfcQr !== "boolean") {
+    return { ok: false, message: tr("راجع معرف الفئة والاسمين العربي والإنجليزي.") };
+  }
+  await requireStaff(["owner"]);
+  try {
+    await getDb().query(
+      `insert into public.product_families
+        (family_key,name_ar,name_en,state,supports_landing_page,has_nfc_qr,sort_order,
+         catalog_visible,catalog_category_ar,catalog_category_en)
+       values ($1,$2,$3,'planned',$4,$5,
+         coalesce((select max(sort_order)+1 from public.product_families),1),false,$2,$3)`,
+      [key, nameAr, nameEn, input.hasNfcQr, input.hasNfcQr],
+    );
+    revalidatePath("/cliqo-control/inventory");
+    return { ok: true, message: tr("تم إنشاء الفئة. أضف نسخة المنتج، واربط قالب الطباعة قبل طلب التصنيع.") };
+  } catch {
+    return { ok: false, message: tr("تعذر إنشاء الفئة. تأكد أن المعرف غير مستخدم.") };
+  }
 }
 
 export async function createSkuDraft(input: {
@@ -433,6 +469,30 @@ export async function updateSkuApprovals(input: {
   }
 }
 
+export async function updateSkuStockBadge(input: {
+  skuId: string; enabled: boolean; threshold: number;
+}): Promise<Result> {
+  const tr = await getCopy();
+  if (!uuid.test(input.skuId) || typeof input.enabled !== "boolean"
+      || !Number.isInteger(input.threshold) || input.threshold < 1 || input.threshold > 50) {
+    return { ok: false, message: tr("راجع إعدادات شارة المخزون.") };
+  }
+  await requireStaff(["owner"]);
+  try {
+    const result = await getDb().query(
+      `update public.product_skus set low_stock_badge_enabled=$2,low_stock_badge_threshold=$3,updated_at=now()
+       where id=$1 and not checkout_test returning id`, [input.skuId, input.enabled, input.threshold],
+    );
+    if (!result.rowCount) return { ok: false, message: tr("الصنف غير موجود.") };
+    revalidatePath("/cliqo-control/inventory");
+    revalidatePath("/products");
+    revalidatePath("/products/[slug]", "page");
+    return { ok: true, message: tr("تم حفظ إعداد شارة الكمية المحدودة.") };
+  } catch {
+    return { ok: false, message: tr("تعذر حفظ إعداد شارة المخزون.") };
+  }
+}
+
 export async function deleteSku(skuId: string): Promise<Result> {
   const tr = await getCopy();
   if (!uuid.test(skuId)) return { ok: false, message: tr("الصنف غير موجود.") };
@@ -533,7 +593,11 @@ export async function receiveStock(skuId: string, quantity: number, reason: stri
           "insert into public.smart_items(sku_id,state) values($1,'ready') returning id,public_id", [skuId],
         )).rows[0];
         if (!created) throw new Error("Smart item insert did not return a row.");
-        if (reserved) await client.query("update public.smart_items set state='ready', updated_at=now() where id=$1", [created.id]);
+        if (reserved) await client.query(
+          `update public.smart_items set state='ready',updated_at=now(),
+            production_stocked_at=case when production_batch_id is not null then now() else production_stocked_at end
+            where id=$1`, [created.id],
+        );
         const existing = await client.query<{ token_hash: string; print_nonce: string | null; consumed_at: string | null }>(
           "select token_hash,print_nonce,consumed_at from public.smart_item_activation_tokens where smart_item_id=$1", [created.id]);
         const token = existing.rows[0];

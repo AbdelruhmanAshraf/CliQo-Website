@@ -1,7 +1,7 @@
 .wrapper { display: grid; gap: 12px; width: 100%; margin-top: 25px; }
 .form { display: grid; gap: 10px; }
 .label { color: #ffffff; font-size: 14px; font-weight: 700; }
-.input { width: 100%; min-height: 48px; padding: 11px 13px; border: 1px solid #ffffff55; border-radius: var(--radius-control); background: #fff; color: #1e1e1e; font: inherit; font-size: 14px; outline: none; }
+.input { width: 100%; min-height: 48px; padding: 11px 13px; border: 1px solid #ffffff55; border-radius: var(--radius-control); background: #fff; color: #1e1e1e; font: inherit; font-size: 16px; outline: none; }
 .input:focus { border-color: #fb6221; box-shadow: 0 0 0 3px #fb622140; }
 .codeInput { text-align: center; font: 700 25px var(--font-latin); letter-spacing: .32em; }
 .primaryButton,.googleButton { display: flex; align-items: center; justify-content: center; gap: 11px; min-height: 48px; padding: 11px 15px; border: 0; border-radius: var(--radius-control); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }

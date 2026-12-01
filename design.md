@@ -1,6 +1,6 @@
 # CliQo | كليكو — design system
 
-**Updated:** 11 November 2026. Applies to the storefront, merchant dashboard, visitor pages and website artwork. The founder's `لوجو كليكو.rar` supplies the current logo, icon, color and visual references. Its four-color palette supersedes older website color guidance.
+**Approved:** 28 November 2026. Applies to all new CliQo work, including the storefront, dashboards, visitor pages, packaging, print, ads and presentations. The founder supplied the [approved presentation](../لوجو%20كليكو/presentation.pdf) and the original artwork in the same directory. Use the assets in `public/brand/2026-11-identity/` for production.
 
 **Customer review revision — 1 November 2026:** The wordless homepage poster is compact and followed immediately by the stand, coaster and PVC card choices. Every published design has its own physical-product mockup followed by the original artwork and a detail or reverse image. Google stand has a white printed design and a transparent design with clear and black-backed finishes; the transparent file is not described as solid black. The catalog labels generated imagery. Product detail names, use-specific copy and specifications follow the selected design. The sale button remains gated by real SKU approvals and checkout readiness.
 
@@ -15,14 +15,14 @@
 - Keep the two periods, capitalization and curly apostrophe. Do not substitute an earlier slogan or add a second English tagline.
 - **Core promise:** make the path from a physical interaction to a useful digital destination simpler.
 - **Personality:** smart, human, confident, accessible and energetic.
-- **Brand reference:** [current brand guidelines](../output/cliqo-brand-identity/BRAND-GUIDELINES.md).
-- **New visual edition:** the founder-supplied `لوجو كليكو.rar`. Its `web.png` is a visual mockup, not approved site copy. The supplied PNG and SVG logo files are the current artwork.
+- **Source files:** `../لوجو كليكو/presentation.pdf` and the supplied PNG and SVG assets. `wordmark-black.png` is the exact `cliqo black copy.png` file.
+- **Generated previews:** use the generated image for the scene or background, then place the original brand artwork on it. The official slogan is **One Click .. You’re There**.
 
 ## Logo and symbol
 
-Preserve the founder-supplied CliQo visual references: bold rounded geometric letterforms, C incorporating wireless/NFC signals, Q incorporating an orange click pointer, and the correctly spelled Arabic name **كليكو**. The Arabic ي has **two separate dots**, never a decorative bar.
+Preserve the founder-supplied CliQo visual references: bold rounded geometric letterforms and the segmented signal and pointer in the Q, and the correctly spelled Arabic name **كليكو**. The Arabic ي has **two separate dots**, never a decorative bar.
 
-Use the bilingual stacked lockup for brand introductions, the horizontal lockup where width permits, and a single-language wordmark only when context makes the brand clear. The symbol combines C, two signal arcs and a compact click pointer. Small sizes use a simplified C/signal mark. Do not mirror the symbol in RTL layouts.
+Use the bilingual stacked lockup for brand introductions, the horizontal lockup where width permits, and a single-language wordmark only when context makes the brand clear. The supplied symbol combines the segmented Q, signal, and click pointer. For small sizes use the supplied icon variant. Do not mirror the symbol in RTL layouts.
 
 Use matching geometry across variants. Current website masters live in `public/brand/2026-11-identity/`, copied without artwork changes from the founder-supplied archive. Use black wordmark on light surfaces, white wordmark on dark surfaces, and the orange icon for browser metadata. The supplied SVG files embed raster artwork; they are not editable vector paths. Older files in `public/brand/approved/` are historical.
 
@@ -32,6 +32,10 @@ Use matching geometry across variants. Current website masters live in `public/b
 - Full symbol: 64px / 14mm. Simplified symbol: 16px / 6mm after actual-size checks.
 - Never stretch, rotate, recolor, add shadows, apply gradients or replace the Arabic dots.
 - Watermark: single-color symbol at 6% black on white or 5% white on black. Keep it away from QR codes, small text and primary actions.
+
+## Thank-you and activation card
+
+Use the original black wordmark on the white front with «شكرًا لاختيارك كليكو» and the official slogan. The back pairs the original orange icon on black with the activation code and matching piece ID on white. Use the four approved brand colors and the existing Arabic and English text fonts. Render the preview and printer sheets from the same card template.
 
 ## Color tokens
 

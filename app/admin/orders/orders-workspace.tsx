@@ -11,6 +11,13 @@ import { addOrderNote, changeLineStatus, changeOrderStatus, deleteCancelledOrder
 import { lineStatusLabels, orderStatusLabels, paymentAttemptLabels, paymentStateLabels, type LineStatus, type OrderRow, type OrderStatus } from "../data";
 
 const orderStatuses = Object.entries(orderStatusLabels) as [OrderStatus, string][];
+const shippingColumns = [
+  ["confirmed", "تم الطلب"], ["shipped", "تم الشحن"],
+  ["out_for_delivery", "خرج للتوصيل"], ["delivered", "تم التسليم"],
+  ["cancelled", "ملغي"], ["returned", "مرتجع"],
+] as const;
+const bucket = (status: OrderStatus) =>
+  shippingColumns.some(([key]) => key === status) ? status : "confirmed";
 const lineStatuses = Object.entries(lineStatusLabels) as [LineStatus, string][];
 
 
@@ -31,7 +38,7 @@ export function OrdersWorkspace({ orders, canEdit, archived, canArchive, canDele
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, startTransition] = useTransition();
-  const visible = useMemo(() => orders.filter((order) => filter === "all" || order.status === filter), [orders, filter]);
+  const visible = useMemo(() => orders.filter((order) => filter === "all" || bucket(order.status) === filter), [orders, filter]);
   const pageHref = (page: number) => `/cliqo-control/orders?${new URLSearchParams({ ...(initialQuery ? { q: initialQuery } : {}), ...(archived ? {view: "archive"} : {}), page: String(page) })}`;
   function save(action: () => Promise<{ ok: boolean; message: string }>, clearDraft = false) {
     setNotice("");
@@ -57,16 +64,22 @@ export function OrdersWorkspace({ orders, canEdit, archived, canArchive, canDele
           {tr("فلتر الحالات")}
           <select value={filter} onChange={event => {setFilter(event.target.value as OrderStatus | "all"); setExpanded(null);}}>
             <option value="all">{tr("كل الطلبات")}</option>
-            {orderStatuses.map(([key, label]) => <option key={key} value={key}>{tr(label)}</option>)}
+            {shippingColumns.map(([key, label]) => <option key={key} value={key}>{tr(label)}</option>)}
           </select>
         </label>
         <Link className="export-button" href={archived ? "/cliqo-control/orders" : "/cliqo-control/orders?view=archive"}>{tr(archived ? "لوحة الطلبات" : "الأرشيف")}</Link>
       </div>
       {visible.filter((order) => order.id === expanded).map((order) => <div className="order-detail" key={order.id} ref={details} tabIndex={-1} aria-label={tr("تفاصيل الطلب")}>
         <div className="detail-heading"><div><span>{tr("تفاصيل الطلب")}</span><strong>{order.reference}</strong></div><div className="order-detail-end"><span className="detail-location">{order.city}</span><span className={"order-status-chip order-status-" + order.status}>{tr(orderStatusLabels[order.status])}</span><button type="button" className="row-more" aria-label={tr("إغلاق")} onClick={() => setExpanded(null)}>×</button></div></div>
+        {canEdit && !archived && !["shipped","out_for_delivery","delivered","cancelled","returned"].includes(order.status) && <label>
+          {tr("حالة التجهيز")} <select value={order.status} disabled={pending} onChange={event => save(() => changeOrderStatus(order.id, event.target.value as OrderStatus, order.status))}>
+            {orderStatuses.filter(([key]) => !["shipped","out_for_delivery","delivered","returned"].includes(key)).map(([key,label]) => <option key={key} value={key}>{tr(label)}</option>)}
+          </select>
+        </label>}
         {order.payment === "test" && <div className="test-order-strip">
           <div><strong>{tr("طلب اختبار")}</strong><small>{tr("بدون تحصيل أو شحن فعلي")}</small></div>
         </div>}
+        <Link className="export-button" href={`/cliqo-control/orders/${order.id}/shipping`}>{tr("طلب استلام الشحنة")}</Link>
         <p className="kanban-contact"><strong>{order.customer}</strong> · <bdi>{order.phone}</bdi> · {tr.date(order.createdAt)}</p>
         {order.payment !== "test" && <p className="kanban-contact">{tr(order.payment === "cod" ? "عند الاستلام" : "بطاقة")} · {tr(paymentStateLabels[order.paymentState] ?? order.paymentState)}{order.paymentAttempt && <> · {tr(paymentAttemptLabels[order.paymentAttempt] ?? order.paymentAttempt)}</>}</p>}
         {canArchive && archived && <div className="kanban-archive">
@@ -119,13 +132,14 @@ export function OrdersWorkspace({ orders, canEdit, archived, canArchive, canDele
                 {line.design.files.map((file) => <a key={file.url} href={file.url} target="_blank" rel="noreferrer">{tr("ملف التصميم:")} {file.name}</a>)}
                 {!line.design.files.length && tier === "T1" && <small>{tr("ملف العميل لم يصل بعد؛ لا تبدأ الإنتاج.")}</small>}
               </div>}
+              {line.itemIds?.map(id => <Link className="export-button" key={id} href={`/cliqo-control/orders/${order.id}/shipping#pieces`}><bdi>{id.replaceAll("-", "").slice(0,12).toUpperCase()}</bdi></Link>)}
               {canEdit && activeOrder && <>
                 {tier !== "T2" && <small className="order-workflow-stock">{line.stockUnits
                   ? tr("مخصّص من المخزون: {value0} من {value1}", { value0: line.stockUnits, value1: line.qty })
                   : tr("أكّد الطلب لتخصيص القطع من المخزون.")}</small>}
-                {(canDownload || whatsapp || Boolean(order.payment === "test" && line.testItemIds?.length)) && <div className="order-workflow-actions">
+                {(canDownload || whatsapp || Boolean(order.payment === "test" && line.itemIds?.length)) && <div className="order-workflow-actions">
                   {canDownload && <a className="export-button" href={archive} download>{tier === "T2" ? tr("نزّل طلب التصميم ومرفقاته") : tr("نزّل ملفات المصنع")}</a>}
-                  {order.payment === "test" && line.testItemIds?.map((id, index) =>
+                  {order.payment === "test" && line.itemIds?.map((id, index) =>
                     <Link className="export-button" key={id} href={`/cliqo-control/items/${id}`}>{tr("قطعة الاختبار {value0}",{value0:index+1})}</Link>)}
                   {whatsapp && <a className="export-button order-whatsapp" href={whatsapp} target="_blank" rel="noopener noreferrer">{tr("افتح مسودة واتساب للمصمم")}</a>}
                 </div>}
@@ -146,8 +160,8 @@ export function OrdersWorkspace({ orders, canEdit, archived, canArchive, canDele
         <button className="save-note" disabled={pending || !draft.trim()} onClick={() => save(() => addOrderNote(order.id, draft), true)}>{tr("حفظ الملاحظة")}</button></>}
       </div>)}
       <div className="kanban-board" role="region" aria-label={tr("لوحة الطلبات")} tabIndex={0}>
-        {orderStatuses.filter(([key]) => filter === "all" || key === filter).map(([key, label]) => {
-          const cards = visible.filter(order => order.status === key);
+        {shippingColumns.filter(([key]) => filter === "all" || key === filter).map(([key, label]) => {
+          const cards = visible.filter(order => bucket(order.status) === key);
           return <section key={key} data-order-status={key} className={"kanban-column" + (dragged ? " is-drop-ready" : "")} aria-label={tr(label)} tabIndex={0}
             onDragOver={event => { if (canEdit && dragged && !pending) event.preventDefault(); }}
             onDrop={event => {

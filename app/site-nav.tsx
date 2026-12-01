@@ -16,13 +16,15 @@ export function SiteNav() {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const cart = useCart();
+  const accountHref = cart.signedIn ? '/dashboard' : '/login';
+  const accountLabel = cart.signedIn ? (ar ? 'حسابي' : 'My account') : (ar ? 'دخول / إنشاء حساب' : 'Sign in / Sign up');
   const links = [
     ['/', tr('الرئيسية')],
     ['/products', tr('المنتجات')],
     ['/how-it-works', tr('كيف تعمل')],
     ['/faq', tr('الأسئلة الشائعة')],
     ['/contact', tr('تواصل معنا')],
-    ['/dashboard', tr('لوحة العميل')],
+    [accountHref, accountLabel],
     ['/activate', ar ? 'تفعيل قطعة' : 'Activate an item'],
   ];
 
@@ -60,7 +62,7 @@ export function SiteNav() {
       </nav>
       <div className="st-nav-actions">
         <LanguageSwitcher />
-        <Link className="st-nav-account" href="/dashboard">{tr('لوحة العميل')}</Link>
+        <Link className="st-nav-account" href={accountHref}>{accountLabel}</Link>
         <Link className="st-nav-cart" href="/cart" onClick={() => setOpen(false)}
           aria-label={cart.count ? tr('السلة، {value0} منتجات', {value0: cart.count}) : tr('السلة')}>
           <LuShoppingBag aria-hidden="true" />{cart.count > 0 && <span>{cart.count}</span>}

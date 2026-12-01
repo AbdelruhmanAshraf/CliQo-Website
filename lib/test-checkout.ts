@@ -10,10 +10,10 @@ import type { PoolClient } from "pg";
 
 const testFamilies = ["stand", "coaster", "pvc-card"];
 
-async function requireClosedSales(client: PoolClient) {
+async function requireTestConfiguration(client: PoolClient) {
   if (!testCheckoutEnabled()) throw new CheckoutError("وضع الاختبار غير متاح حاليًا.", 503);
   const { rowCount } = await client.query(
-    "select id from app_private.checkout_config where id and not sales_enabled and not cod_enabled and not card_enabled for share",
+    "select id from app_private.checkout_config where id for share",
   );
   if (rowCount !== 1) throw new CheckoutError("وضع الاختبار غير متاح حاليًا.", 503);
 }
@@ -24,7 +24,7 @@ export async function prepareTestCheckoutInventory(actor: string) {
   const client = await getDb().connect();
   try {
     await client.query("begin");
-    await requireClosedSales(client);
+    await requireTestConfiguration(client);
     await client.query("select pg_advisory_xact_lock(hashtext('cliqo private test stock'))");
     for (const product of products) {
       for (const design of designsForProduct(product)) {
@@ -75,7 +75,7 @@ export async function createTestOrder(input: TestOrder) {
   const client = await getDb().connect();
   try {
     await client.query("begin");
-    await requireClosedSales(client);
+    await requireTestConfiguration(client);
     await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [input.keyHash]);
     const { rows: [existing] } = await client.query<{ order_reference: string; is_test: boolean }>(
       "select order_reference,payment_method::text='test' as is_test from public.orders where idempotency_key=$1", [input.keyHash],

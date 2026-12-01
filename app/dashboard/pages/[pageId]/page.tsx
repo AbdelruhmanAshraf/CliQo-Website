@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { publicStorageUrl } from "@/lib/supabase/public-storage-url";
 import { PageEditor } from "../page-editor";
 import styles from "../../dashboard.module.css";
 
@@ -25,6 +26,6 @@ export default async function EditLandingPage({ params }: { params: Promise<{ pa
     page.cover_path ? supabase.storage.from("merchant-assets").createSignedUrl(page.cover_path, 300) : Promise.resolve({ data: null }),
   ]);
   return <main className={styles.page}>
-    <section className={styles.content}><PageEditor ownerId={String(claims.claims.sub)} page={{ ...page, links: links ?? [], avatar_url: avatar.data?.signedUrl ?? null, cover_url: cover.data?.signedUrl ?? null }} /></section>
+    <section className={styles.content}><PageEditor ownerId={String(claims.claims.sub)} page={{ ...page, links: links ?? [], avatar_url: publicStorageUrl(avatar.data?.signedUrl), cover_url: publicStorageUrl(cover.data?.signedUrl) }} /></section>
   </main>;
 }

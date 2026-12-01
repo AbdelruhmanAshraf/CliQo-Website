@@ -29,7 +29,7 @@ function attemptKey(fingerprint: string) {
   return key;
 }
 
-export function CheckoutForm({ carrierName,suggestions,testMode }: { carrierName: string;suggestions:Suggestion[];testMode:boolean }) {
+export function CheckoutForm({ carrierName,suggestions,testMode,accountEmail }: { carrierName: string;suggestions:Suggestion[];testMode:boolean;accountEmail:string }) {
   const tr = useCopy();
   const money = (minor: number) => tr.money(minor / 100);
 
@@ -87,7 +87,7 @@ export function CheckoutForm({ carrierName,suggestions,testMode }: { carrierName
             ...(item.customDesign ? { business_name: item.customDesign.businessName, destination_url: item.customDesign.destinationUrl, design_brief: item.customDesign.brief } : {}),
           })),
           name: String(form.get("name") ?? ""), phone,
-          email: String(form.get("email") ?? ""),
+          email: accountEmail,
           address: {
             governorate: String(form.get("governorate") ?? ""),
             city: String(form.get("city") ?? ""),
@@ -121,7 +121,7 @@ export function CheckoutForm({ carrierName,suggestions,testMode }: { carrierName
       <div className="checkout-fields">
         <label>{tr("الاسم بالكامل")}<input name="name" required maxLength={140} autoComplete="name" /></label>
         <label>{tr("رقم الموبايل")}<input name="phone" type="tel" required autoComplete="tel" dir="ltr" placeholder={tr("010... أو +20...")} /></label>
-        {!testMode && <label>{tr("البريد الإلكتروني")} <small>{tr("اختياري")}</small><input name="email" type="email" maxLength={254} autoComplete="email" dir="ltr" /></label>}
+        {!testMode && <label>{tr("البريد الإلكتروني")} <input name="email" type="email" value={accountEmail} readOnly dir="ltr" /></label>}
         <label>{tr("المحافظة")}<input name="governorate" required minLength={2} maxLength={100} /></label>
         <label>{tr("المدينة / المنطقة")}<input name="city" required minLength={2} maxLength={100} /></label>
         <label className="full">{tr("الشارع والعنوان التفصيلي")}<input name="street" required minLength={3} maxLength={250} autoComplete="street-address" /></label>

@@ -6,7 +6,7 @@ import { issueActivationCode } from "./activation-code-issuer";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Called only after owner authorization. A repeated request returns the same IDs.
-export async function reservePrintBatch(skuId: string, quantity: number, batchId: string) {
+export async function reservePrintBatch(skuId: string, quantity: number, batchId: string, actorId: string) {
   if (!uuid.test(skuId) || !uuid.test(batchId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
     throw new Error("اكتب كمية من ١ إلى ٥٠ قطعة.");
   }
@@ -29,13 +29,19 @@ export async function reservePrintBatch(skuId: string, quantity: number, batchId
        where s.id=$1 for update of s`, [skuId]);
     if (!sku.rows[0]?.has_nfc_qr) throw new Error("الصنف غير متاح لتجهيز QR.");
     const items = await client.query<{ id: string; public_id: string }>(
-      `insert into public.smart_items(sku_id,state,production_planned_at,production_batch_id)
-       select $1,'unassigned',now(),$3 from generate_series(1,$2) returning id::text,public_id::text`, [skuId, quantity, batchId]);
+      `insert into public.smart_items(sku_id,state,production_planned_at,production_batch_id,production_stocked_at)
+       select $1,'ready',now(),$3,now() from generate_series(1,$2) returning id::text,public_id::text`, [skuId, quantity, batchId]);
     for (const item of items.rows) {
       const issued = await issueActivationCode(client, item.public_id);
       await client.query("insert into public.smart_item_activation_tokens(smart_item_id,token_hash,print_nonce) values($1,$2,$3)",
         [item.id, issued.tokenHash, issued.nonce]);
     }
+    await client.query(
+      `insert into public.inventory_balances(sku_id,on_hand,reserved) values($1,$2,0)
+       on conflict(sku_id) do update set on_hand=public.inventory_balances.on_hand+excluded.on_hand`, [skuId, quantity]);
+    await client.query(
+      `insert into public.inventory_movements(sku_id,kind,quantity,reason,created_by)
+       values($1,'received',$2,$3,$4)`, [skuId, quantity, `Production order ${batchId}`, actorId]);
     await client.query("commit");
     return items.rows.map((row) => row.public_id).sort();
   } catch (error) {

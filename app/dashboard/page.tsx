@@ -6,6 +6,7 @@ import { optionLabel, skuLabel } from "@/i18n/catalog";
 import { getCopy } from "@/i18n/server";
 import { CliqoLogo } from "@/app/cliqo-logo";
 import { isCustomerItemConfigured } from "./item-status";
+import { CustomerOrderTracker } from "./order-tracker";
 import styles from "./workspace.module.css";
 
 export const dynamic = "force-dynamic";
@@ -83,6 +84,7 @@ export default async function DashboardPage({ searchParams }: {
         <span>{tr(String(label))}<LuArrowUpRight aria-hidden="true" /></span><strong>{typeof value === "number" ? tr.number(value) : "–"}</strong>
       </Link>)}
     </section>
+    <CustomerOrderTracker userId={ownerId} />
     <section id="items" className={styles.inventory}>
       <div className={styles.inventoryHeading}>
         <h2>{tr("قطعك الذكية")}</h2>
@@ -105,7 +107,7 @@ export default async function DashboardPage({ searchParams }: {
       {!itemsResult.error && cards.length === 0 && <div className={styles.empty}>
         {archive ? <LuArchive aria-hidden="true" /> : <LuPackage aria-hidden="true" />}
         <h3>{tr(archive ? "لسه مفيش قطع في الأرشيف." : "لسه مفيش قطع مرتبطة بحسابك.")}</h3>
-        <p>{tr(archive ? "القطع اللي بتأرشفها هتظهر هنا وتقدر ترجعها." : "امسح QR على القطعة، وبعدها اكتب كود التفعيل اللي جوه العبوة.")}</p>
+        <p>{tr(archive ? "القطع اللي بتأرشفها هتظهر هنا وتقدر ترجعها." : "امسح QR على القطعة، وبعدها اكتب كود التفعيل من على ظهر كارت الشكر.")}</p>
       </div>}
       {visibleGroups.map((group) => <section key={group[0].group} className={styles.group}>
         <h3>{group[0].family} <span> / {group[0].use} · {tr.number(group.length)}</span></h3>

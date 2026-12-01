@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useCopy } from "@/i18n/client";
 import { LanguageSwitcher } from "@/app/language-switcher";
+import { trustAdminDevice } from "./actions";
 
 type Setup = { id: string; qr: string; secret: string };
 type Initialization = { factorId: string; setup: Setup | null; message: string };
@@ -17,6 +18,9 @@ export function OwnerMfaGate({ next }: { next: string }) {
   const [code, setCode] = useState("");
   const [message, setMessage] = useState("بنجهز التحقق بخطوتين…");
   const [busy, setBusy] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(false);
+  const [deviceName, setDeviceName] = useState("");
+  const [continueAfterTrustError, setContinueAfterTrustError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -57,6 +61,15 @@ export function OwnerMfaGate({ next }: { next: string }) {
       if (challenge.error) { setMessage("تعذر طلب التحقق. جرّب تاني."); return; }
       const result = await supabase.auth.mfa.verify({ factorId, challengeId: challenge.data.id, code });
       if (result.error) { setMessage("الرمز غير صحيح أو انتهت صلاحيته."); return; }
+      if (trustDevice) {
+        try {
+          await trustAdminDevice(deviceName);
+        } catch {
+          setMessage("تم تأكيد الرمز، لكن تعذر حفظ هذا الجهاز. يمكنك المتابعة وسيُطلب منك MFA لاحقًا.");
+          setContinueAfterTrustError(true);
+          return;
+        }
+      }
       window.location.assign(next);
     } catch {
       setMessage("تعذر طلب التحقق. جرّب تاني.");
@@ -77,8 +90,16 @@ export function OwnerMfaGate({ next }: { next: string }) {
       <form onSubmit={verify} style={{ display: "grid", gap: 12 }}>
         <label htmlFor="mfa-code">{tr("رمز تطبيق المصادقة")}</label>
         <input id="mfa-code" dir="ltr" disabled={busy || !factorId} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} style={{ minWidth: 0, width: "100%", boxSizing: "border-box", padding: 14, border: "1px solid var(--color-border)", borderRadius: 10, fontSize: 22, letterSpacing: 5 }} />
+        <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 4 }}>
+          <input type="checkbox" checked={trustDevice} onChange={(event) => setTrustDevice(event.target.checked)} />
+          <span>{tr("وثّق هذا الجهاز لمدة 90 يومًا، ولن نطلب رمز تطبيق المصادقة عليه خلال هذه المدة.")}</span>
+        </label>
+        {trustDevice && <label htmlFor="trusted-device-name">{tr("اسم الجهاز الموثوق")}
+          <input id="trusted-device-name" value={deviceName} onChange={(event) => setDeviceName(event.target.value.slice(0, 80))} maxLength={80} required disabled={busy} placeholder={tr("مثال: MacBook الشخصي")} style={{ display: "block", marginTop: 6, minWidth: 0, width: "100%", boxSizing: "border-box", padding: 12, border: "1px solid var(--color-border)", borderRadius: 10, fontSize: 16 }} />
+        </label>}
         <button disabled={busy || !factorId || code.length !== 6} style={{ padding: 14, border: 0, borderRadius: 10, background: "#000000", color: "white", fontWeight: 700, cursor: "pointer" }}>{tr(busy ? "جارٍ التحقق…" : "تأكيد وفتح لوحة الإدارة")}</button>
       </form>
+      {continueAfterTrustError && <a href={next} style={{ display: "inline-block", marginTop: 12, fontWeight: 700 }}>{tr("متابعة إلى لوحة الإدارة")}</a>}
       <p style={{ marginTop: 18, fontSize: 13 }}>{tr("استخدم Google Authenticator أو Microsoft Authenticator أو 1Password.")}</p>
     </section>
   </main>;
