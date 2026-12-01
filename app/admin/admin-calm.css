@@ -1,0 +1,151 @@
+/* A quiet, readable layer for every owner dashboard screen. */
+.ops-layout {
+  --ops-ink: #1e1e1e;
+  --ops-muted: #626262;
+  --ops-line: #dedede;
+  --ops-canvas: #f7f7f6;
+  --ops-accent: #fb6221;
+  grid-template-columns: 244px minmax(0, 1fr);
+  background: var(--ops-canvas);
+  color: var(--ops-ink);
+  font-size: 14px;
+}
+.ops-layout .ops-sidebar { padding: 24px 14px 16px; border-color: var(--ops-line); }
+.ops-layout .ops-brand { padding: 0 12px 24px; }
+.ops-layout .ops-brand small { color: var(--ops-muted); font-size: 12px; }
+.ops-layout .ops-sidebar nav { gap: 4px; }
+.ops-layout .ops-sidebar nav a {
+  min-height: 44px;
+  padding: 9px 12px;
+  color: #444;
+  border-radius: 8px;
+  font-size: 14px !important;
+  line-height: 1.4;
+}
+.ops-layout .ops-sidebar nav a:hover { background: #f2f2f1; color: #000; }
+.ops-layout .ops-sidebar nav a.active {
+  background: #fff1eb !important;
+  color: #7e2c0b !important;
+  box-shadow: inset 3px 0 var(--ops-accent);
+}
+.ops-layout .nav-icon { flex: 0 0 20px; color: #6a6a6a; font-size: 18px; }
+.ops-layout .ops-sidebar nav a.active .nav-icon { color: #d84e14; }
+.ops-menu-toggle { display: none; }
+.ops-layout .sidebar-bottom { font-size: 13px; }
+.ops-layout .sidebar-bottom small { font-size: 11px; }
+.ops-layout .ops-topbar { height: 64px; padding-inline: clamp(18px, 3vw, 40px); border-color: var(--ops-line); }
+.ops-layout .ops-topbar strong { font-size: 14px; }
+.ops-layout .ops-content { max-width: 1500px; padding: 28px clamp(18px, 3vw, 40px) 48px; }
+.ops-layout .ops-heading { align-items: flex-start; gap: 14px; margin-bottom: 20px; }
+.ops-layout .ops-heading h1 { font-size: clamp(25px, 2.3vw, 31px); line-height: 1.3; }
+.ops-layout .ops-heading > div > p:last-child { color: var(--ops-muted); font-size: 13px !important; line-height: 1.65; }
+.ops-layout .ops-eyebrow { color: #747474; font-size: 11px; }
+.ops-layout .count-pill { min-width: 28px; height: 26px; background: #eee; color: #333; font-size: 12px; }
+.ops-layout .export-button { min-height: 40px; padding: 8px 14px; border-color: var(--ops-line); border-radius: 8px; color: #272727; font-size: 12px; font-weight: 600; }
+.ops-layout .export-button:hover { border-color: #888; background: #fafafa; }
+.ops-layout :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--ops-accent); outline-offset: 2px; }
+.ops-layout :is(input, select, textarea) { font-size: 13px; }
+.ops-layout :is(.ops-metrics article, .inventory-summary article, .orders-panel, .inventory-family, .inventory-workflow-panel, .bulk-production-panel) {
+  border-color: var(--ops-line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.ops-layout .ops-metrics article, .ops-layout .inventory-summary article { min-height: 108px; padding: 18px; }
+.ops-layout .ops-metrics article > span, .ops-layout .inventory-summary article > span { color: var(--ops-muted); font-size: 12px; }
+.ops-layout .ops-metrics article > strong, .ops-layout .inventory-summary article > strong { font-size: 28px; }
+.ops-layout .ops-metrics article > small, .ops-layout .inventory-summary article > small { color: var(--ops-muted); font-size: 11px; line-height: 1.5; }
+
+/* Orders: one horizontal flow that stays readable at every width. */
+.ops-layout .orders-panel { height: auto; min-height: 0; }
+.ops-layout .orders-panel:has(.kanban-board) { min-height: min(620px, calc(100vh - 220px)); }
+.ops-layout .orders-toolbar { min-height: 66px; padding: 14px; gap: 12px; }
+.ops-layout .orders-search-form .search-field { height: 40px; }
+.ops-layout .orders-search-form > button, .ops-layout .customer-search button { min-height: 40px; font-size: 12px; }
+.ops-layout .kanban-filter { color: var(--ops-muted); font-size: 12px; }
+.ops-layout .kanban-filter select { min-height: 40px; font-size: 12px; }
+.ops-layout .kanban-board, .ops-layout .kanban-board-filtered {
+  display: flex;
+  flex: 1;
+  min-height: 410px;
+  gap: 10px;
+  padding: 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+}
+.ops-layout .kanban-column, .ops-layout .kanban-board-filtered .kanban-column {
+  flex: 0 0 clamp(205px, 17vw, 270px);
+  min-height: 100%;
+  padding: 10px;
+  border: 1px solid #e6e6e5;
+  border-radius: 9px;
+  background: #f7f7f6;
+  scroll-snap-align: start;
+}
+.ops-layout .kanban-column h2 { color: #292929; font-size: 13px; }
+.ops-layout .kanban-column header span { min-width: 24px; height: 24px; font-size: 11px; }
+.ops-layout .kanban-card { gap: 8px; padding: 12px; border-color: #e2e2e1; font-size: 12px; box-shadow: none; }
+.ops-layout .kanban-open { min-height: 45px; font-size: 12px; }
+.ops-layout .kanban-open strong, .ops-layout .kanban-open bdi { font-size: 12px; }
+.ops-layout .kanban-card > span { font-size: 11px; }
+.ops-layout .order-detail { border-color: var(--ops-line); border-radius: 12px; }
+.ops-layout .kanban-contact, .ops-layout .line-item, .ops-layout .line-item select { font-size: 12px; }
+
+/* Inventory: clear actions, tighter families, legible forms. */
+.ops-layout .inventory-quick-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.ops-layout .inventory-quick-actions a { display: inline-flex; align-items: center; min-height: 40px; padding: 9px 13px; border: 1px solid var(--ops-line); border-radius: 8px; background: #fff; color: #252525; font-size: 12px; font-weight: 700; text-decoration: none; }
+.ops-layout .inventory-quick-actions a:first-child { border-color: var(--ops-accent); background: var(--ops-accent); color: #fff; }
+.ops-layout .inventory-quick-actions a:hover { border-color: #777; }
+.ops-layout .inventory-stock-note { margin: 0 0 18px; padding: 12px 15px; border-inline-start: 3px solid var(--ops-accent); border-radius: 6px; background: #fff; color: #4b4b4b; font-size: 12px; line-height: 1.7; }
+.ops-layout .inventory-family-list { gap: 8px; }
+.ops-layout .inventory-family > summary { gap: 12px; padding: 10px 14px; }
+.ops-layout .inventory-family > summary img { width: 60px; height: 56px; background: #f5f5f4; }
+.ops-layout .inventory-family > summary strong { font-size: 15px; }
+.ops-layout .inventory-family > summary small { font-size: 11px; }
+.ops-layout .inventory-family[open] > summary { background: #fafafa; border-color: var(--ops-line); }
+.ops-layout .inventory-workflow-panel > summary { min-height: 60px; padding: 14px; }
+.ops-layout .inventory-workflow-panel > summary > span { width: 32px; height: 32px; background: #f1f1f0; color: #303030; }
+.ops-layout .inventory-workflow-panel > summary strong { font-size: 14px; }
+.ops-layout .inventory-workflow-panel > summary small { font-size: 11px; }
+.ops-layout .inventory-details > summary { font-size: 13px; }
+.ops-layout .stock-adjustment-form label, .ops-layout .stock-adjustment-form input, .ops-layout .stock-adjustment-form select { font-size: 12px; }
+.ops-layout .bulk-production-panel h2 { font-size: 18px; }
+.ops-layout .bulk-production-panel header p:last-child, .ops-layout .bulk-production-row strong, .ops-layout .bulk-production-panel form > footer > span { font-size: 12px; }
+.ops-layout .bulk-production-row small, .ops-layout .bulk-production-unit { font-size: 11px; }
+.ops-layout .bulk-production-row > input { font-size: 13px; }
+
+/* Shared lists and data: quiet lines, text large enough to scan. */
+.ops-layout .customer-list-toolbar, .ops-layout .customer-search input, .ops-layout .customer-table td a { font-size: 12px; }
+.ops-layout .customer-table td strong { font-size: 13px; }
+.ops-layout .customer-table td small, .ops-layout .stock-next-step { font-size: 11px; }
+.ops-layout .orders-table th, .ops-layout .orders-table td { line-height: 1.55; }
+.ops-layout .stock-state { font-size: 11px; }
+
+@media (max-width: 1000px) {
+  .ops-layout { grid-template-columns: 210px minmax(0, 1fr); }
+  .ops-layout .ops-content { padding-inline: 20px; }
+}
+@media (max-width: 700px) {
+  .ops-layout { display: block; }
+  .ops-layout .ops-sidebar { position: relative; height: auto; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--ops-line); }
+  .ops-layout .ops-brand { display: inline-flex; padding: 0; }
+  .ops-menu-toggle { display: inline-flex; align-items: center; gap: 10px; float: inline-end; min-height: 40px; padding: 7px 10px; border: 1px solid var(--ops-line); border-radius: 8px; background: #fff; color: var(--ops-ink); font: inherit; font-size: 12px; cursor: pointer; }
+  .ops-menu-toggle span { font-size: 18px; line-height: 1; }
+  .ops-layout .ops-sidebar nav { display: none; clear: both; padding-top: 12px; }
+  .ops-layout.ops-menu-open .ops-sidebar nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 58vh; overflow-y: auto; }
+  .ops-layout .ops-sidebar nav a { white-space: normal; font-size: 12px !important; }
+  .ops-layout .ops-sidebar .sidebar-bottom { display: none; }
+  .ops-layout .ops-topbar { height: 54px; padding-inline: 16px; }
+  .ops-layout .ops-content { padding: 20px 14px 32px !important; }
+  .ops-layout .ops-heading { flex-wrap: wrap; }
+  .ops-layout .ops-heading h1 { font-size: 24px; }
+  .ops-layout .ops-heading > div > p:last-child { max-width: none; font-size: 12px !important; }
+  .ops-layout .ops-metrics, .ops-layout .inventory-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ops-layout .ops-metrics article, .ops-layout .inventory-summary article { min-height: 96px; padding: 13px; }
+  .ops-layout .ops-metrics article > span, .ops-layout .inventory-summary article > span { font-size: 11px; }
+  .ops-layout .ops-metrics article > strong, .ops-layout .inventory-summary article > strong { font-size: 23px; }
+  .ops-layout .orders-panel:has(.kanban-board) { min-height: 0; }
+  .ops-layout .kanban-board, .ops-layout .kanban-board-filtered { height: 480px; min-height: 0; gap: 8px; }
+  .ops-layout .kanban-column, .ops-layout .kanban-board-filtered .kanban-column { flex-basis: min(76vw, 280px); }
+  .ops-layout .inventory-workflow-panel > summary small { flex-basis: 100%; margin-inline-start: 0; }
+}

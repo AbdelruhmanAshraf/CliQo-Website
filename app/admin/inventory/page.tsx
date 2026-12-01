@@ -58,12 +58,19 @@ export default async function AdminInventoryPage() {
     id: sku.id, label: `${snapshotLabel(tr, sku.display_name)} · ${sku.sku_code} · ${sku.onHand - sku.reserved} ${tr("متاح")}`,
   }));
   return <AdminShell staffName={staff.display_name} staffRole={staff.role}><section className="ops-content">
-    <div className="ops-heading"><div><p className="ops-eyebrow">{tr("المخزون والتجهيز")}</p><h1>{tr("المخزون")}</h1><p>{tr("تابع الكميات والمنتجات، أو ابدأ طلبية تصنيع جديدة.")}</p></div><a className="export-button" href="/cliqo-control/inventory/new-production">{tr("طلبية تصنيع جديدة ↓")}</a></div>
+    <div className="ops-heading"><div><p className="ops-eyebrow">{tr("المخزون والتجهيز")}</p><h1>{tr("المخزون")}</h1><p>{tr("تابع الكميات والمنتجات، أو ابدأ طلبية تصنيع جديدة.")}</p></div></div>
     <div className="orders-panel customer-panel" style={{padding: 20, marginBottom: 18}}><h2>{tr("ابحث عن كود تفعيل قطعة")}</h2><p>{tr("اكتب الـID المحفور على القطعة لمطابقته مع كود التفعيل الخاص بها.")}</p><form action="/cliqo-control/items/lookup" method="get" style={{display: "flex", flexWrap: "wrap", gap: 10}}><label htmlFor="piece-id">{tr("ID القطعة")}</label><input id="piece-id" name="id" dir="ltr" autoComplete="off" required maxLength={36} placeholder="ABCDEF123456"/><button type="submit" className="save-note">{tr("بحث")}</button></form></div>
-    <div className="inventory-summary"><article><span>{tr("أصناف مسجلة")}</span><strong>{skus.length}</strong><small>{tr("ستاند · كوستر · كارت")}</small></article><article><span>{tr("قطع متاحة للبيع")}</span><strong>{(balancesResult.data ?? []).reduce((sum, row) => sum + Math.max(0, row.on_hand - row.reserved), 0)}</strong><small>{tr("بعد خصم الكميات المحجوزة")}</small></article><article><span>{tr("إجمالي القطع بالمخزون")}</span><strong>{(balancesResult.data ?? []).reduce((sum, row) => sum + row.on_hand, 0)}</strong><small>{tr("الرصيد المسجل لكل الأصناف")}</small></article></div>
+    <div className="inventory-summary"><article><span>{tr("أصناف مسجلة")}</span><strong>{skus.length}</strong><small>{tr("ستاند · كوستر · كارت")}</small></article><article><span>{tr("قطع متاحة")}</span><strong>{(balancesResult.data ?? []).reduce((sum, row) => sum + Math.max(0, row.on_hand - row.reserved), 0)}</strong><small>{tr("المخزون الفعلي ناقص المحجوز")}</small></article><article><span>{tr("إجمالي القطع بالمخزون")}</span><strong>{(balancesResult.data ?? []).reduce((sum, row) => sum + row.on_hand, 0)}</strong><small>{tr("الرصيد المسجل لكل الأصناف")}</small></article></div>
+    {staff.role === "owner" && <nav className="inventory-quick-actions" aria-label={tr("إجراءات المخزون السريعة")}>
+      <a href="/cliqo-control/inventory/new-production">{tr("طلبية تصنيع جديدة")}</a>
+      <a href="#stock-receipt">{tr("إضافة كمية يدويًا")}</a>
+      <a href="#stock-adjustment">{tr("خصم أو تصحيح مخزون")}</a>
+      <a href="#smart-items">{tr("سجل القطع وQR")}</a>
+    </nav>}
+    <p className="inventory-stock-note">{tr("المتاح = المخزون الفعلي − المحجوز. حفظ طلبية تصنيع أو استلام كمية يدويًا يزيد المخزون الفعلي فورًا. اعتماد السعر والعينة والتجهيز شرط منفصل لظهور الصنف للبيع.")}</p>
     {staff.role === "owner" && <SkuManager families={familiesResult.data ?? []} skus={printSkus} />}
     {staff.role === "owner" && <details id="stock-receipt" className="inventory-stock-section inventory-workflow-panel"><summary><span>＋</span><strong>{tr("إضافة كمية يدويًا")}</strong><small>{tr("للتصحيح أو الوحدات خارج طلبيات التصنيع الجديدة")}</small></summary><ReceiveStockForm skus={printSkus.filter((sku) => sku.state !== "paused").map((sku) => ({ id: sku.id, name: sku.display_name + " · " + sku.sku_code, image: sku.inventoryImage }))} pendingBatches={pendingBatches.map((batch) => ({ skuId: batch.sku_id, batchId: batch.batch_id, quantity: batch.quantity, createdAt: batch.created_at.toISOString() }))} legacyPendingBySku={legacyPlannedBySku} qrTarget={getSmartItemQrTarget()} /></details>}
-    {staff.role === "owner" && <details className="inventory-workflow-panel inventory-adjustment-panel"><summary><span>−</span><strong>{tr("خصم أو تصحيح مخزون")}</strong><small>{tr("بتوثيق سبب التعديل")}</small></summary><StockAdjustmentForm skus={stockAdjustmentSkus} /></details>}
+    {staff.role === "owner" && <details id="stock-adjustment" className="inventory-workflow-panel inventory-adjustment-panel"><summary><span>−</span><strong>{tr("خصم أو تصحيح مخزون")}</strong><small>{tr("بتوثيق سبب التعديل")}</small></summary><StockAdjustmentForm skus={stockAdjustmentSkus} /></details>}
     <details className="inventory-details"><summary>{tr("عرض نسخ المنتجات وحالة اعتمادها")}</summary><div className="orders-panel customer-panel"><div className="orders-toolbar"><div className="toolbar-title"><strong>{tr("نسخ المنتجات")}</strong><span>{skus.length}  {tr("مسجلة في هذه القائمة")}</span></div></div>
       <div className="table-scroll"><table className="orders-table inventory-table"><thead><tr><th>SKU</th><th>{tr("المنتج")}</th><th>{tr("الخيار")}</th><th>{tr("المتاح")}</th><th>{tr("محجوز")}</th><th>{tr("السعر")}</th><th>{tr("الحالة")}</th></tr></thead><tbody>
         {skus.map((sku) => {
@@ -86,6 +93,6 @@ export default async function AdminInventoryPage() {
         {!movementsResult.data?.length && <tr><td colSpan={5} className="empty-results">{tr("لسه مفيش حركات مخزون.")}</td></tr>}
       </tbody></table></div>
     </div></details>
-    {staff.role === "owner" && <details className="inventory-workflow-panel inventory-registry-panel"><summary><span>▣</span><strong>{tr("سجل القطع وQR")}</strong><small>{tr("افتحه لمراجعة القطع الفريدة")}</small></summary><SmartItemsRegistry /></details>}
+    {staff.role === "owner" && <details id="smart-items" className="inventory-workflow-panel inventory-registry-panel"><summary><span>▣</span><strong>{tr("سجل القطع وQR")}</strong><small>{tr("افتحه لمراجعة القطع الفريدة")}</small></summary><SmartItemsRegistry /></details>}
   </section></AdminShell>;
 }
