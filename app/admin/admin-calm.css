@@ -149,3 +149,78 @@
   .ops-layout .kanban-column, .ops-layout .kanban-board-filtered .kanban-column { flex-basis: min(76vw, 280px); }
   .ops-layout .inventory-workflow-panel > summary small { flex-basis: 100%; margin-inline-start: 0; }
 }
+
+/* Stitch-inspired composition, using the real CliQo data and controls. */
+.ops-layout { --ops-canvas: #f5f6fa; }
+.ops-layout .ops-sidebar { background: #fff; }
+.ops-layout .ops-topbar { background: #fff; }
+.ops-layout .ops-heading h1 { font-size: clamp(28px, 2.6vw, 36px); font-weight: 700; }
+.ops-layout .ops-metrics article,
+.ops-layout .inventory-summary article { min-height: 136px; padding: 20px; background: #fff; }
+.ops-layout .ops-metrics article > strong,
+.ops-layout .inventory-summary article > strong { margin-top: 12px; font-size: 36px; }
+.ops-layout .inventory-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ops-layout .inventory-quick-actions { margin-block: 20px 14px; }
+.ops-layout .inventory-stock-note { background: #fff; }
+.ops-layout .inventory-details[open] { border: 1px solid var(--ops-line); border-radius: 10px; background: #fff; }
+.ops-layout .inventory-details[open] > summary { padding: 17px 20px; font-size: 15px; }
+.ops-layout .inventory-details .orders-panel { background: #fff; }
+.ops-layout .inventory-table th { background: #f1f3f8; color: #353535; font-size: 12px; }
+.ops-layout .inventory-table td { padding-block: 13px; font-size: 12px; }
+.ops-layout .inventory-table tbody tr:nth-child(even) { background: #fafbfc; }
+
+@media (min-width: 1050px) {
+  .ops-layout .orders-panel:has(.order-detail) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(360px, 0.9fr);
+    grid-template-rows: auto minmax(470px, 1fr) auto;
+    min-height: 700px;
+    overflow: hidden;
+  }
+  .ops-layout .orders-panel:has(.order-detail) > .orders-toolbar { grid-column: 1 / -1; grid-row: 1; }
+  .ops-layout .orders-panel:has(.order-detail) > .kanban-board {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    background: #f5f6fa;
+  }
+  .ops-layout .orders-panel:has(.order-detail) > .order-detail {
+    position: relative;
+    z-index: 1;
+    grid-column: 2;
+    grid-row: 2;
+    top: auto;
+    left: auto;
+    width: auto;
+    max-height: none;
+    min-height: 0;
+    margin: 0;
+    padding: 20px;
+    overflow-y: auto;
+    transform: none;
+    border: 0;
+    border-inline-start: 1px solid var(--ops-line);
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+  }
+  .ops-layout .orders-panel:has(.order-detail) > .order-detail::before { display: none; }
+  .ops-layout .orders-panel:has(.order-detail) > .order-detail .detail-heading {
+    top: -20px;
+    margin: -20px -20px 16px;
+    padding: 16px 20px;
+  }
+  .ops-layout .orders-panel:has(.order-detail) > .table-footer { grid-column: 1 / -1; grid-row: 3; }
+}
+@media (max-width: 1049px) {
+  .ops-layout .inventory-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .ops-layout .ops-metrics article,
+  .ops-layout .inventory-summary article { min-height: 105px; padding: 14px; }
+  .ops-layout .ops-metrics article > strong,
+  .ops-layout .inventory-summary article > strong { font-size: 26px; }
+  .ops-layout .inventory-table { min-width: 780px; }
+}

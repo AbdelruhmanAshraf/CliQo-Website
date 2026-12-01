@@ -3,6 +3,8 @@
     "adminMenuLabel": "Admin menu",
     "adminInventoryAvailable": "Available units",
     "adminInventoryAvailableHelp": "Physical stock minus reserved units",
+    "adminInventoryReserved": "Reserved units",
+    "adminInventoryReservedHelp": "Allocated to customer orders",
     "adminInventoryQuickActions": "Quick inventory actions",
     "adminInventoryStockHelp": "Available = physical stock − reserved. Saving a production order or receiving units manually increases physical stock immediately. Price, sample and fulfillment approval are separate requirements before a SKU can be sold.",
     "customerAnalyticsCountMethod": "Each open counts, including repeat visits. QR and NFC opens share one total. Activity history covers up to 13 months.",
